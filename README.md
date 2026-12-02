@@ -1,0 +1,2 @@
+# shokunin
+Agentic software factory
