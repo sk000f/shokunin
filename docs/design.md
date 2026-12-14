@@ -459,7 +459,7 @@ One real moneyguru ticket goes from `/shokunin:grill` to an open PR with green C
 Results from the build, 2026-12-14, on Claude Code 2.1.280:
 
 - Skill frontmatter accepts `hooks`, but the build did not test how long they last. `/ship` uses the marker file: `ship-state.ts start` writes it in the worktree's git folder, and the Stop hook does nothing without it.
-- `claude --worktree` creates its worktree before it loads plugin hooks, so a plugin's `WorktreeCreate` hook never runs for it. The worktree hooks are registered in the user's `~/.claude/settings.json` instead, with the path of the shokunin clone. The scripts stay in the plugin.
+- `claude --worktree` creates its worktree before it loads plugin hooks, so a plugin's `WorktreeCreate` hook never runs for it. The worktree hooks are registered in the user's `~/.claude/settings.json` instead, with the path of the shokunin clone. The scripts stay in the plugin. The hooks are optional: without them, `/ship` runs `prepare-worktree.ts` at its start, which puts Claude Code's default worktree on the ticket branch and runs the setup.
 
 ## Later, if needed
 

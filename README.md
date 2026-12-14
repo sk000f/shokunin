@@ -37,9 +37,9 @@ You start each step. Agents never merge.
 Shokunin has two parts:
 
 - The plugin. It holds the skills, the agents, the guard, and the Stop hook.
-- The worktree hooks. They go in your user settings, and they run from a clone of this repo.
+- The worktree hooks. They go in your user settings, and they run from a clone of this repo. They are optional.
 
-Each person who runs `/shokunin:ship` needs both parts. A person who only runs `/shokunin:grill` and `/shokunin:plan` needs only the plugin.
+The plugin is enough to run all three skills. Without the worktree hooks, `/shokunin:ship` works in the worktree that Claude Code makes by default, inside the repo at `.claude/worktrees/<name>`. At its start, `/ship` moves that worktree to the ticket branch and runs the repo's setup. The hooks add one thing: the worktree goes next to the repo, so that it stays out of the main clone's folder.
 
 Claude Code installs a plugin at one of three scopes:
 
@@ -67,7 +67,7 @@ The guard and the Stop hook act only in a repo with `.shokunin.json`, so a user-
    claude plugin install shokunin@shokunin
    ```
 
-4. Add the worktree hooks to your user settings in `~/.claude/settings.json`. Use the absolute path of your clone:
+4. Optional: add the worktree hooks to your user settings in `~/.claude/settings.json`. Use the absolute path of your clone:
 
    ```json
    {
@@ -122,7 +122,7 @@ Use GitHub as the marketplace, so that the project's settings hold no path from 
    ```
 
 3. When a teammate trusts the project folder, Claude Code asks them to install the marketplace and the plugin.
-4. Each teammate who runs `/shokunin:ship` also does steps 1, 2, and 4 of "Install for yourself", for the worktree hooks.
+4. Optional: a teammate who wants the worktrees next to the repo also does steps 1, 2, and 4 of "Install for yourself".
 5. Add `.shokunin.json` to the project, as "Set up a repo" says.
 
 Do not add a local folder as a marketplace at project scope. Claude Code records its absolute path, which works only on your machine.
@@ -145,7 +145,7 @@ claude plugin marketplace add sk000f/shokunin
 claude plugin install shokunin@shokunin
 ```
 
-You still need the clone and its `pnpm install` for the worktree hooks.
+You need the clone and its `pnpm install` only for the worktree hooks.
 
 ### Dependencies of a GitHub install
 
@@ -296,6 +296,8 @@ If a check fails, the hook sends the agent back once, with the list of problems.
 ### Worktree hooks
 
 `WorktreeCreate` puts the worktree in `worktreeDir`, next to the repo. It creates the branch off the latest `origin/<baseBranch>`, copies `copyFiles`, and runs `setupCommands`. The new branch does not track the base branch, so a bare `git push` cannot reach it. If the branch already exists on origin, the worktree continues it. `WorktreeRemove` removes the worktree but keeps the branch. Git refuses to remove a worktree that has changes.
+
+Without the hooks, `/ship` runs `scripts/prepare-worktree.ts` at its start, which gives the same result in Claude Code's default folder. It moves the branch only if the branch has no commits of its own. The setup runs once for each worktree, whether the hook or the script does it.
 
 ## Develop shokunin
 
