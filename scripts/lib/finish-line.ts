@@ -22,6 +22,35 @@ export interface FinishFacts {
   pushed: boolean;
   gates: GateResult;
   pr: { number: number; checks: CheckSummary } | null;
+  // Set when gh failed for a reason other than a missing PR.
+  prError: string | null;
+}
+
+// One entry of `gh pr view --json statusCheckRollup`. A CheckRun has status
+// and conclusion. A StatusContext has state.
+export interface RollupEntry {
+  name?: string;
+  context?: string;
+  status?: string;
+  conclusion?: string | null;
+  state?: string;
+}
+
+const PASSING = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
+const WAITING = new Set(['PENDING', 'EXPECTED', '']);
+
+export function summarizeChecks(rollup: RollupEntry[]): CheckSummary {
+  const summary: CheckSummary = { total: rollup.length, pending: [], failed: [] };
+  for (const check of rollup) {
+    const name = check.name ?? check.context ?? 'unnamed check';
+    const result = check.state ?? (check.status === 'COMPLETED' ? check.conclusion : 'PENDING');
+    if (result === null || result === undefined || WAITING.has(result)) {
+      summary.pending.push(name);
+    } else if (!PASSING.has(result)) {
+      summary.failed.push(name);
+    }
+  }
+  return summary;
 }
 
 export function finishLineProblems(facts: FinishFacts, runGates: string): string[] {
@@ -40,7 +69,11 @@ export function finishLineProblems(facts: FinishFacts, runGates: string): string
     return problems;
   }
   problems.push(...gateProblems(facts.gates, runGates));
-  if (facts.pr === null) {
+  if (facts.prError !== null) {
+    problems.push(
+      `gh could not read the PR: ${facts.prError}. Fix gh, for example with \`gh auth status\`, then stop again.`,
+    );
+  } else if (facts.pr === null) {
     problems.push('No PR exists for this branch. Open one with `gh pr create`.');
   } else if (facts.status === 'running') {
     problems.push(...ciProblems(facts.pr.number, facts.pr.checks));
@@ -64,7 +97,8 @@ function gateProblems(gates: GateResult, runGates: string): string[] {
 function ciProblems(pr: number, checks: CheckSummary): string[] {
   if (checks.total === 0) {
     return [
-      `No CI checks are reported on PR #${pr} yet. Wait with \`gh pr checks ${pr} --watch\`.`,
+      `No CI checks are reported on PR #${pr} yet. Wait with \`gh pr checks ${pr} --watch\`. ` +
+        'If the repo runs no CI for this PR, record that with `ship-state.ts no-ci`.',
     ];
   }
   if (checks.pending.length > 0) {

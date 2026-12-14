@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { finishLineProblems } from './finish-line.ts';
+import { finishLineProblems, summarizeChecks } from './finish-line.ts';
 import type { FinishFacts } from './finish-line.ts';
 
 const done: FinishFacts = {
@@ -9,6 +9,7 @@ const done: FinishFacts = {
   pushed: true,
   gates: { result: 'passed' },
   pr: { number: 12, checks: { total: 2, pending: [], failed: [] } },
+  prError: null,
 };
 
 const RUN_GATES = 'node run-gates.ts';
@@ -67,6 +68,34 @@ describe('finishLineProblems', (): void => {
     expect(problems).toEqual([]);
   });
 
+  test('accepts a PR with no CI checks once /ship records that the repo has no CI', (): void => {
+    // Arrange
+    const facts: FinishFacts = {
+      ...done,
+      status: 'no-ci',
+      pr: { number: 12, checks: { total: 0, pending: [], failed: [] } },
+    };
+
+    // Act
+    const problems = finishLineProblems(facts, RUN_GATES);
+
+    // Assert
+    expect(problems).toEqual([]);
+  });
+
+  test('reports a gh failure as itself, not as a missing PR', (): void => {
+    // Act
+    const problems = finishLineProblems(
+      { ...done, pr: null, prError: 'HTTP 401: Bad credentials' },
+      RUN_GATES,
+    );
+
+    // Assert
+    expect(problems).toEqual([
+      'gh could not read the PR: HTTP 401: Bad credentials. Fix gh, for example with `gh auth status`, then stop again.',
+    ]);
+  });
+
   test('accepts no PR when /ship is blocked', (): void => {
     // Act
     const problems = finishLineProblems({ ...done, status: 'blocked', pr: null }, RUN_GATES);
@@ -84,5 +113,31 @@ describe('finishLineProblems', (): void => {
 
     // Assert
     expect(problems).toHaveLength(1);
+  });
+});
+
+describe('summarizeChecks', (): void => {
+  test('counts passing, pending, and failed checks of both kinds', (): void => {
+    // Arrange
+    const rollup = [
+      { __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' },
+      { __typename: 'CheckRun', name: 'lint', status: 'COMPLETED', conclusion: 'SKIPPED' },
+      { __typename: 'CheckRun', name: 'e2e', status: 'IN_PROGRESS', conclusion: '' },
+      { __typename: 'CheckRun', name: 'unit', status: 'COMPLETED', conclusion: 'FAILURE' },
+      { __typename: 'CheckRun', name: 'deploy', status: 'COMPLETED', conclusion: 'CANCELLED' },
+      { __typename: 'StatusContext', context: 'vercel', state: 'PENDING' },
+      { __typename: 'StatusContext', context: 'coverage', state: 'ERROR' },
+      { __typename: 'StatusContext', context: 'license', state: 'SUCCESS' },
+    ];
+
+    // Act
+    const summary = summarizeChecks(rollup);
+
+    // Assert
+    expect(summary).toEqual({
+      total: 8,
+      pending: ['e2e', 'vercel'],
+      failed: ['unit', 'deploy', 'coverage'],
+    });
   });
 });

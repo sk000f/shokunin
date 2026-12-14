@@ -26,7 +26,7 @@ const gateRecordSchema = z.object({
 
 export type GateRecord = z.infer<typeof gateRecordSchema>;
 
-export const shipStatuses = ['running', 'blocked', 'ci-limit'] as const;
+export const shipStatuses = ['running', 'blocked', 'ci-limit', 'no-ci'] as const;
 
 const shipStateSchema = z.object({
   ticket: z.string(),
@@ -59,6 +59,14 @@ export const readShipState = (cwd: string): ShipState | null =>
 
 export const writeShipState = (cwd: string, state: ShipState): void =>
   writeJson(join(stateDir(cwd), 'ship.json'), state);
+
+// The folder for /ship's review files: the ticket, the Spec, the diff, and
+// the PR body. It is in the git folder, so the files never get committed.
+export function reviewDir(cwd: string): string {
+  const path = join(stateDir(cwd), 'review');
+  mkdirSync(path, { recursive: true });
+  return path;
+}
 
 export const clearShipState = (cwd: string): void =>
   rmSync(join(stateDir(cwd), 'ship.json'), { force: true });

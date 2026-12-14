@@ -3,11 +3,13 @@
 //   node ship-state.ts start <ticket>   at the start of /ship
 //   node ship-state.ts blocked          after /ship posts its question on the ticket
 //   node ship-state.ts ci-limit         after two CI fix rounds and a note on the PR
+//   node ship-state.ts no-ci            when the repo runs no CI checks for the PR
+//   node ship-state.ts review-dir       prints the folder for the review files
 
 import { repoRoot } from './lib/git.ts';
-import { readShipState, writeShipState } from './lib/ship-files.ts';
+import { readShipState, reviewDir, writeShipState } from './lib/ship-files.ts';
 
-const USAGE = 'Usage: ship-state.ts start <ticket> | blocked | ci-limit';
+const USAGE = 'Usage: ship-state.ts start <ticket> | blocked | ci-limit | no-ci | review-dir';
 
 function main(args: string[]): void {
   const root = repoRoot(process.cwd());
@@ -19,7 +21,11 @@ function main(args: string[]): void {
     writeShipState(root, { ticket, status: 'running' });
     return;
   }
-  if (command === 'blocked' || command === 'ci-limit') {
+  if (command === 'review-dir') {
+    process.stdout.write(`${reviewDir(root)}\n`);
+    return;
+  }
+  if (command === 'blocked' || command === 'ci-limit' || command === 'no-ci') {
     const state = readShipState(root);
     if (state === null) {
       throw new Error(

@@ -209,9 +209,9 @@ While `/ship` runs, the Stop hook checks the finish line before the agent stops:
 - The working tree is clean, and the branch is pushed.
 - A PR exists for the branch.
 - The last gate run passed, on the code that is committed.
-- The CI checks on the PR passed, or `/ship` reached its limit of two fix rounds and left a note on the PR.
+- The CI checks on the PR passed. Two cases are exceptions: `/ship` reached its limit of two fix rounds and left a note on the PR, or the repo runs no CI for the PR.
 
-If a check fails, the hook sends the agent back once, with the list of problems. A blocked run needs only a clean, pushed branch.
+If a check fails, the hook sends the agent back once, with the list of problems. When the finish line is reached, the run ends, and the hook no longer acts in that worktree. A blocked run needs only a clean, pushed branch.
 
 ### Worktree hooks
 
