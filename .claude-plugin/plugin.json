@@ -1,0 +1,9 @@
+{
+  "name": "shokunin",
+  "version": "0.1.0",
+  "description": "Takes a piece of work from an idea to a pull request: /grill, /plan, and /ship.",
+  "author": { "name": "sk000f" },
+  "repository": "https://github.com/sk000f/shokunin",
+  "license": "MIT",
+  "keywords": ["linear", "tdd", "pull-request", "workflow"]
+}
