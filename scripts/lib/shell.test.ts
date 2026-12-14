@@ -122,6 +122,48 @@ describe('parseShell', (): void => {
     expect(commands).toEqual([['echo', 'a#b']]);
   });
 
+  test('reads a heredoc inside a command substitution', (): void => {
+    // Act
+    const commands = texts(
+      "git commit -m \"$(cat <<'EOF'\nfix: don't stop (yet\nEOF\n)\" && git status",
+    );
+
+    // Assert
+    expect(commands).toEqual([
+      ['cat'],
+      ['git', 'commit', '-m', "$(cat <<'EOF'\nfix: don't stop (yet\nEOF\n)"],
+      ['git', 'status'],
+    ]);
+  });
+
+  test('ends a command substitution at its own closing parenthesis', (): void => {
+    // Act
+    const commands = texts('echo "$(echo a) $(echo b)"');
+
+    // Assert
+    expect(commands).toEqual([
+      ['echo', 'a'],
+      ['echo', 'b'],
+      ['echo', '$(echo a) $(echo b)'],
+    ]);
+  });
+
+  test('returns the substitutions in an unquoted heredoc body', (): void => {
+    // Act
+    const commands = texts('cat > notes.md <<EOF\nsee $(git push -f) and $HOME\nEOF');
+
+    // Assert
+    expect(commands).toEqual([['cat'], ['git', 'push', '-f']]);
+  });
+
+  test('ignores the substitutions in a quoted heredoc body', (): void => {
+    // Act
+    const commands = texts("cat <<'EOF'\nsee $(git push -f)\nEOF");
+
+    // Assert
+    expect(commands).toEqual([['cat']]);
+  });
+
   test('fails on an unclosed quote', (): void => {
     // Act
     const parsed = parseShell('git commit -m "oops');

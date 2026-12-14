@@ -68,6 +68,8 @@ describe('checkCommand blocks a merge', (): void => {
     'gh pr merge 12 --squash',
     'gh pr merge -R owner/repo 12',
     'gh api -X PUT repos/owner/repo/pulls/12/merge',
+    'gh api --method=PUT repos/owner/repo/pulls/12/merge',
+    'gh api repos/owner/repo/pulls/12/merge -f merge_method=squash',
     'gh api graphql -f query="mutation { mergePullRequest(input: {}) { clientMutationId } }"',
   ])('%s', (command: string): void => {
     // Act
@@ -175,6 +177,14 @@ describe('checkCommand looks inside wrappers', (): void => {
     'xargs git push -f origin',
     'env -S "git push --force origin mg-231-fix"',
     'git status && (git push --force)',
+    'if true; then git push origin main; fi',
+    'for b in a; do git push --force; done',
+    'while true; do git commit --no-verify -m x; done',
+    '! git push -f',
+    '{ git push -f; }',
+    'f() { git push -f; }; f',
+    'function f { git push -f; }',
+    'cat > notes.md <<EOF\n$(git push -f)\nEOF',
   ])('%s', (command: string): void => {
     // Act
     const reason = checkCommand(command, onFeature);
@@ -260,6 +270,10 @@ describe('checkCommand allows normal work', (): void => {
     'gh pr view 12 --json mergeable,mergeStateStatus',
     'gh pr checks 12 --watch',
     'gh api repos/owner/repo/pulls/12',
+    'gh api repos/owner/repo/pulls/12/merge',
+    "git commit -m \"$(cat <<'EOF'\nfix: don't block (the guard\n\nCo-Authored-By: A <a@b.c>\nEOF\n)\"",
+    "gh pr create --title t --body \"$(cat <<'EOF'\n## Why\nIt's 1) here\nEOF\n)\"",
+    'for f in a b; do echo $f; done',
     'echo $((1 + 2))',
   ])('%s', (command: string): void => {
     // Act

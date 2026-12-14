@@ -39,21 +39,40 @@ class Scanner {
   private dynamic = false;
   private started = false;
   private dropNextWord = false;
-  private heredocs: { delimiter: string; stripTabs: boolean }[] = [];
+  private heredocs: { delimiter: string; stripTabs: boolean; expands: boolean }[] = [];
+  private depth = 0;
+  private stopped = false;
 
   private readonly src: string;
+  // Where this scanner's commands go, and where the commands of its
+  // substitutions go. They differ only for the body of a heredoc.
   private readonly out: Command[];
+  private readonly substitutions: Command[];
+  // A nested scanner reads one command substitution, and stops at its ).
+  private readonly nested: boolean;
 
-  constructor(src: string, out: Command[]) {
+  constructor(
+    src: string,
+    out: Command[],
+    options: { start?: number; nested?: boolean; substitutions?: Command[] } = {},
+  ) {
     this.src = src;
     this.out = out;
+    this.pos = options.start ?? 0;
+    this.nested = options.nested ?? false;
+    this.substitutions = options.substitutions ?? out;
   }
 
-  run(): void {
-    while (this.pos < this.src.length) {
+  // Returns the position where the scanner stopped.
+  run(): number {
+    while (this.pos < this.src.length && !this.stopped) {
       this.step();
     }
     this.endCommand();
+    if (this.nested && !this.stopped) {
+      throw new ParseError('unclosed (');
+    }
+    return this.pos;
   }
 
   private step(): void {
@@ -89,8 +108,17 @@ class Scanner {
     } else if (c === '|' || c === ';') {
       this.endCommand();
       this.pos += next === c || (c === '|' && next === '&') ? 2 : 1;
-    } else if (c === '(' || c === ')') {
+    } else if (c === '(') {
       this.endCommand();
+      this.depth += 1;
+      this.pos += 1;
+    } else if (c === ')') {
+      this.endCommand();
+      if (this.nested && this.depth === 0) {
+        this.stopped = true;
+        return;
+      }
+      this.depth = Math.max(0, this.depth - 1);
       this.pos += 1;
     } else if (c === '<' || c === '>') {
       this.redirect(c, next);
@@ -195,14 +223,14 @@ class Scanner {
 
   private dollar(): void {
     const next = this.src[this.pos + 1];
-    if (next === '(') {
-      const close = closingParen(this.src, this.pos + 1);
-      const inner = this.src.slice(this.pos + 2, close);
+    if (next === '(' && this.src[this.pos + 2] === '(') {
       // $(( )) is arithmetic, not a command.
-      if (!inner.startsWith('(')) {
-        this.substitute(inner);
-      }
-      this.append(`$(${inner})`, true);
+      const close = closingParen(this.src, this.pos + 1);
+      this.append(this.src.slice(this.pos, close + 1), true);
+      this.pos = close + 1;
+    } else if (next === '(') {
+      const close = this.substituteFrom(this.pos + 2);
+      this.append(this.src.slice(this.pos, close + 1), true);
       this.pos = close + 1;
     } else if (next === '{') {
       this.append(`\${${this.until('}', this.pos + 2)}}`, true);
@@ -222,7 +250,13 @@ class Scanner {
   }
 
   private substitute(inner: string): void {
-    new Scanner(inner, this.out).run();
+    new Scanner(inner, this.substitutions).run();
+  }
+
+  // Reads the commands of a substitution that starts at `start`, and returns
+  // the position of its closing parenthesis.
+  private substituteFrom(start: number): number {
+    return new Scanner(this.src, this.substitutions, { start, nested: true }).run();
   }
 
   private ampersand(next: string | undefined): void {
@@ -244,8 +278,7 @@ class Scanner {
     }
     this.endWord();
     if (next === '(') {
-      const close = closingParen(this.src, this.pos + 1);
-      this.substitute(this.src.slice(this.pos + 2, close));
+      const close = this.substituteFrom(this.pos + 2);
       this.append(this.src.slice(this.pos, close + 1), true);
       this.pos = close + 1;
       return;
@@ -284,8 +317,10 @@ class Scanner {
       this.pos += 1;
     }
     const word = new Scanner(this.src.slice(this.pos), []).firstWord();
+    // The shell expands the body of a heredoc whose delimiter is not quoted.
+    const expands = !/['"\\]/.test(this.src.slice(this.pos, this.pos + word.length));
     this.pos += word.length;
-    this.heredocs.push({ delimiter: word.text, stripTabs });
+    this.heredocs.push({ delimiter: word.text, stripTabs, expands });
   }
 
   // Reads one word from the start of src, and returns its text and the number
@@ -298,7 +333,7 @@ class Scanner {
   }
 
   private skipHeredocBodies(): void {
-    for (const { delimiter, stripTabs } of this.heredocs) {
+    for (const { delimiter, stripTabs, expands } of this.heredocs) {
       while (this.pos < this.src.length) {
         const end = this.src.indexOf('\n', this.pos);
         const lineEnd = end === -1 ? this.src.length : end;
@@ -306,6 +341,10 @@ class Scanner {
         this.pos = lineEnd + 1;
         if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) {
           break;
+        }
+        if (expands) {
+          const quoted = `"${line.replaceAll('"', '\\"')}"`;
+          new Scanner(quoted, [], { substitutions: this.substitutions }).run();
         }
       }
     }

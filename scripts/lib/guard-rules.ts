@@ -64,6 +64,9 @@ const HOOK_ENV = new Set([
 
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=/;
 
+// Shell words that come before the command they run, as in `if git push`.
+const KEYWORDS = new Set(['!', '{', '}', 'if', 'then', 'else', 'elif', 'while', 'until', 'do']);
+
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
 const PREFIX_COMMANDS = new Set(['command', 'exec', 'nohup', 'time', 'builtin', 'sudo']);
 const DECLARATIONS = new Set(['export', 'declare', 'typeset', 'local', 'readonly']);
@@ -130,6 +133,12 @@ function changeDir(dir: Dir, command: Command): Dir {
 
 function checkWords(words: Word[], context: GuardContext, dir: Dir, depth: number): string | null {
   let i = 0;
+  while (i < words.length && KEYWORDS.has((words[i] as Word).text)) {
+    i += 1;
+  }
+  if (words[i]?.text === 'function') {
+    i += words[i + 2]?.text === '{' ? 3 : 2;
+  }
   while (i < words.length && ASSIGNMENT.test((words[i] as Word).text)) {
     if (setsHookEnv((words[i] as Word).text)) {
       return REASON.hook;
@@ -501,7 +510,23 @@ function checkRefspecs(refspecs: Word[], context: GuardContext, dir: Dir): strin
   return null;
 }
 
-const GH_MERGE_API = /\/merges?(\/|\?|$)|mergePullRequest|enablePullRequestAutoMerge|mergeBranch/;
+const GH_MERGE_PATH = /\/merges?(\/|\?|$)/;
+const GH_MERGE_MUTATION = /mergePullRequest|enablePullRequestAutoMerge|mergeBranch/;
+const GH_FIELD_FLAGS = new Set(['-f', '-F', '--field', '--raw-field', '--input']);
+
+// gh api sends GET unless a method is given, or fields make it a POST.
+function ghApiMethod(args: Word[]): string {
+  for (const [index, arg] of args.entries()) {
+    const attached = /^(?:-X|--method=)(.+)$/.exec(arg.text);
+    if (attached !== null) {
+      return (attached[1] as string).toUpperCase();
+    }
+    if (arg.text === '-X' || arg.text === '--method') {
+      return (args[index + 1]?.text ?? 'GET').toUpperCase();
+    }
+  }
+  return args.some((arg) => GH_FIELD_FLAGS.has(arg.text.split('=')[0] as string)) ? 'POST' : 'GET';
+}
 
 function checkGh(args: Word[], context: GuardContext, dir: Dir, depth: number): string | null {
   const [command, ...rest] = args;
@@ -516,7 +541,9 @@ function checkGh(args: Word[], context: GuardContext, dir: Dir, depth: number): 
     return sub?.text === 'merge' ? REASON.merge : null;
   }
   if (command.text === 'api') {
-    return rest.some((arg) => GH_MERGE_API.test(arg.text)) ? REASON.merge : null;
+    const mergesPath =
+      rest.some((arg) => GH_MERGE_PATH.test(arg.text)) && ghApiMethod(rest) !== 'GET';
+    return mergesPath || rest.some((arg) => GH_MERGE_MUTATION.test(arg.text)) ? REASON.merge : null;
   }
   if (GH_COMMANDS.has(command.text) || command.text.startsWith('-')) {
     return null;
