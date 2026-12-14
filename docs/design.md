@@ -116,13 +116,17 @@ Takes one ticket to an open PR. It runs unattended, in auto mode.
 1. It works in its own git worktree, on a new branch off the latest `origin/main` (see Worktrees below). The branch name is the issue's git branch name from Linear, so the Linear GitHub integration links the PR.
 2. It reads the ticket and its `Spec` document.
 3. It builds with TDD. Each Given/When/Then case in the `Spec` becomes a failing test first, then the code that makes it pass. The test level of each case (for example unit, integration, or Playwright) comes from QA in `/plan`.
-4. It runs the repo's gate commands: lint, typecheck, test, format. A script also fails the build if the diff pushes a file over 1,000 lines.
+4. It runs the repo's gate commands from `.shokunin.json`, for example one `check:agent` command that formats, lints, typechecks, and tests. A script also fails the build if the diff pushes a file over 1,000 lines.
 5. It starts the reviewer agents in parallel (see Review below).
 6. It fixes the valid findings itself, records the reason for each finding that it declines, and runs at most one more review pass.
 7. It opens one PR against `main`, with the evidence in the PR body.
 8. It waits for the CI checks on the PR. If a check fails, it reads the failed log, fixes the problem, pushes, and waits again. After two rounds, it stops and leaves a note on the PR.
 
 It does not change the ticket's status. Linear's Git automations do that: the branch name links the PR, an open PR moves the ticket to "In Review", and a merge moves it to "Done".
+
+### Excuses seen
+
+The `/ship` skill keeps a short list of excuses that agents used to skip a step. It starts empty. Most known excuses are already closed by checks: the pre-commit hook runs the tests, the red-gate rule needs proof from `origin/main`, the guard blocks `--no-verify`, a declined finding needs a reason, and the Stop hook checks the finish line. When an agent uses the same new excuse twice, the first fix is a check. If no check can catch it, one line goes into this list. Shokunin does not copy the full excuse tables from Addy Osmani's skills.
 
 ### When `/ship` is blocked
 
@@ -347,7 +351,17 @@ A small `.shokunin.json` file in the repo root holds the settings that scripts r
 | Worktree folder name | `mg-worktrees`. The default is `<repo>-worktrees` | `WorktreeCreate` hook |
 | Files to copy into a new worktree | `.env`, `apps/web/.env.local` | `WorktreeCreate` hook |
 | Setup commands, in order | `pnpm install`, then `pnpm --filter @moneyguru/aws prisma:generate` | `WorktreeCreate` hook |
-| Gate commands | lint, typecheck, test, format | `/ship`, Stop hook |
+| Gate commands | `pnpm check:agent`, or lint, typecheck, test, and format separately | `/ship`, Stop hook |
+
+### A gate command for agents
+
+Each repo is best served by one gate command made for agents, as credit-angel's `check:agent` script does. It runs in this order:
+
+1. It fixes what it can: format, and lint with autofix. The agent spends no turns on formatting.
+2. It runs typecheck and tests only on the packages that the change affects. Moneyguru already does this with `pnpm turbo run lint typecheck test --filter='...[origin/main]'`.
+3. It reports new dead code only, for example with `knip`: unused files, exports, and dependencies that the branch added. This is a check for part of the `simplify` reviewer's job.
+
+Moneyguru does not have this script yet. Adding it, and adding `knip`, is moneyguru work.
 
 ### Repo skills that shokunin uses if they exist
 
@@ -416,7 +430,7 @@ The scripts are TypeScript, run directly by Node 24 with no build step. They fol
 | `worktreeDir` | string, a folder name next to the repo | `"<repo>-worktrees"` |
 | `copyFiles` | list of paths | Empty |
 | `setupCommands` | list of commands, run in order | Empty |
-| `gates` | object with `lint`, `typecheck`, `test`, `format` commands | Required |
+| `gates` | list of commands, run in order. One `check:agent` command is best (see below) | Required |
 | `maxFileLines` | number | `1000` |
 
 ### Build order
@@ -426,7 +440,7 @@ The scripts are TypeScript, run directly by Node 24 with no build step. They fol
 3. Permission prompts: during the first runs of `/ship`, use the `fewer-permission-prompts` skill to build an allow list from the sessions, so that `/ship` runs without a prompt.
 4. `/grill`, with the `researcher` and `decision-scribe` agents.
 5. `/plan`, with the three amigos.
-6. Moneyguru's `.shokunin.json`, and the lint rules from "Where preferences live".
+6. Moneyguru's `.shokunin.json`, its `check:agent` script with `knip`, and the lint rules from "Where preferences live".
 
 ### Before the first unattended run
 
