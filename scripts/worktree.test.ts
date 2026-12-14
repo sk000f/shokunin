@@ -8,6 +8,17 @@ import type { TestRepo } from './lib/test-repo.ts';
 const create = (repo: TestRepo, name: string): ReturnType<typeof runHook> =>
   runHook('worktree-create.ts', { hook_event_name: 'WorktreeCreate', cwd: repo.dir, name });
 
+// The path of a new worktree. It throws when the hook fails, so that a test
+// never writes to an empty path, which is the folder that runs the tests.
+const createdPath = (repo: TestRepo, name: string): string => {
+  const run = create(repo, name);
+  const path = run.stdout.trim();
+  if (run.status !== 0 || path === '') {
+    throw new Error(`WorktreeCreate failed: ${run.stderr}`);
+  }
+  return path;
+};
+
 const remove = (repo: TestRepo, path: string): ReturnType<typeof runHook> =>
   runHook('worktree-remove.ts', {
     hook_event_name: 'WorktreeRemove',
@@ -52,7 +63,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
 
   test('creates the branch named after the worktree', (): void => {
     // Act
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Assert
     expect(gitIn(path, 'branch', '--show-current')).toBe('mg-231-fix');
@@ -68,7 +79,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
     gitIn(other, 'push', '--quiet');
 
     // Act
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Assert
     expect(gitIn(path, 'rev-parse', 'HEAD')).toBe(gitIn(other, 'rev-parse', 'HEAD'));
@@ -76,7 +87,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
 
   test('does not track the base branch, so a bare push cannot reach it', (): void => {
     // Act
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Assert
     expect(() => gitIn(path, 'rev-parse', '--abbrev-ref', '@{upstream}')).toThrow();
@@ -84,7 +95,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
 
   test('copies the untracked files that exist', (): void => {
     // Act
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Assert
     expect(readFileSync(join(path, 'apps/web/.env.local'), 'utf8')).toBe('LOCAL=1\n');
@@ -92,7 +103,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
 
   test('runs the setup commands in the worktree', (): void => {
     // Act
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Assert
     expect(existsSync(join(path, 'setup-ran'))).toBe(true);
@@ -139,7 +150,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
     repo.git('branch', '--quiet', '-D', 'mg-231-fix');
 
     // Act
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Assert
     expect(existsSync(join(path, 'work.txt'))).toBe(true);
@@ -147,7 +158,7 @@ describe('WorktreeCreate in a repo with .shokunin.json', (): void => {
 
   test('reuses a worktree that already exists', (): void => {
     // Arrange
-    const first = create(repo, 'mg-231-fix').stdout.trim();
+    const first = createdPath(repo, 'mg-231-fix');
 
     // Act
     const second = create(repo, 'mg-231-fix');
@@ -178,7 +189,7 @@ describe('WorktreeCreate in a repo without .shokunin.json', (): void => {
 
   test("uses Claude Code's default folder and branch", (): void => {
     // Act
-    const path = create(repo, 'spike').stdout.trim();
+    const path = createdPath(repo, 'spike');
 
     // Assert
     expect([path, gitIn(path, 'branch', '--show-current')]).toEqual([
@@ -201,7 +212,7 @@ describe('WorktreeRemove', (): void => {
 
   test('removes a clean worktree', (): void => {
     // Arrange
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
 
     // Act
     remove(repo, path);
@@ -212,7 +223,7 @@ describe('WorktreeRemove', (): void => {
 
   test('keeps a worktree that has changes, and fails', (): void => {
     // Arrange
-    const path = create(repo, 'mg-231-fix').stdout.trim();
+    const path = createdPath(repo, 'mg-231-fix');
     writeFileSync(join(path, 'README.md'), 'changed\n');
 
     // Act
