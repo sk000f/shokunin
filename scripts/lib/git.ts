@@ -7,6 +7,7 @@ export function run(cwd: string, program: string, ...args: string[]): string | n
     return execFileSync(program, args, {
       cwd,
       encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
