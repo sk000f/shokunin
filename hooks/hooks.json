@@ -23,29 +23,6 @@
           }
         ]
       }
-    ],
-    "WorktreeCreate": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/worktree-create.ts\"",
-            "timeout": 900,
-            "statusMessage": "Creating the worktree and running its setup"
-          }
-        ]
-      }
-    ],
-    "WorktreeRemove": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/worktree-remove.ts\"",
-            "timeout": 60
-          }
-        ]
-      }
     ]
   }
 }
