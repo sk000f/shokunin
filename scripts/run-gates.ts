@@ -3,9 +3,9 @@
 // this script. Usage: node run-gates.ts (in the worktree).
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git, gitOrThrow, repoRoot } from './lib/git.ts';
+import { git, gitOrThrow, repoRoot, runRaw } from './lib/git.ts';
 import { oversizedFiles } from './lib/file-size.ts';
 import type { FileChange } from './lib/file-size.ts';
 import { loadSettings } from './lib/settings.ts';
@@ -49,14 +49,18 @@ function changedFiles(root: string, settings: Settings): FileChange[] {
   const changes: FileChange[] = [];
   for (const path of paths) {
     const name = path.split('/').at(-1) ?? path;
+    // Submodules, symlinks, and deleted paths have no lines to count.
+    if (!lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile()) {
+      continue;
+    }
     const content = readFileSync(join(root, path), 'utf8');
     if (LOCKFILES.has(name) || isGeneratedOrBinary(root, path, content)) {
       continue;
     }
-    const before = git(root, 'cat-file', '-p', `${base}:${path}`);
+    const before = runRaw(root, 'git', 'cat-file', '-p', `${base}:${path}`);
     changes.push({
       path,
-      before: before === null ? null : countLines(`${before}\n`),
+      before: before === null ? null : countLines(before),
       after: countLines(content),
     });
   }

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { readGateRecord, workingTreeId } from './lib/ship-files.ts';
@@ -92,6 +92,35 @@ describe('run-gates', (): void => {
     repo.write('pnpm-lock.yaml', lines(500));
     repo.write('.gitattributes', 'schema.json linguist-generated=true\n');
     repo.write('schema.json', lines(500));
+
+    // Act
+    const run = runGates(repo.dir);
+
+    // Assert
+    expect(run.status).toBe(0);
+  });
+
+  test('skips a path that is not a regular file', (): void => {
+    // Arrange
+    mkdirSync(join(repo.dir, 'folder'));
+    symlinkSync(join(repo.dir, 'folder'), join(repo.dir, 'link'));
+
+    // Act
+    const run = runGates(repo.dir);
+
+    // Assert
+    expect(run.status).toBe(0);
+  });
+
+  test('counts the blank lines at the end of a file on the base branch', (): void => {
+    // Arrange
+    repo.git('switch', '--quiet', 'main');
+    repo.write('big.ts', `${lines(98)}\n\n\n`);
+    repo.git('add', 'big.ts');
+    repo.git('commit', '--quiet', '-m', 'big file');
+    repo.git('push', '--quiet');
+    repo.git('switch', '--quiet', '-C', 'feature');
+    repo.write('big.ts', `y\n${lines(97)}\n\n\n`);
 
     // Act
     const run = runGates(repo.dir);

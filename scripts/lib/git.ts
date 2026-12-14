@@ -3,13 +3,18 @@ import { dirname } from 'node:path';
 
 // Runs a program and returns its trimmed output, or null when it fails.
 export function run(cwd: string, program: string, ...args: string[]): string | null {
+  return runRaw(cwd, program, ...args)?.trim() ?? null;
+}
+
+// Runs a program and returns its exact output, or null when it fails.
+export function runRaw(cwd: string, program: string, ...args: string[]): string | null {
   try {
     return execFileSync(program, args, {
       cwd,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
+    });
   } catch {
     return null;
   }
