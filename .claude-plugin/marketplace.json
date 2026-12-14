@@ -1,0 +1,11 @@
+{
+  "name": "shokunin",
+  "owner": { "name": "sk000f" },
+  "plugins": [
+    {
+      "name": "shokunin",
+      "source": "./",
+      "description": "Takes a piece of work from an idea to a pull request: /grill, /plan, and /ship."
+    }
+  ]
+}
