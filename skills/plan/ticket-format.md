@@ -87,7 +87,7 @@ Edit it with a patch, never by sending the whole document again, because other p
 
 | Linear concept   | Rule                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Team             | `linearTeam` from `.shokunin.json`                                                                                            |
+| Team             | The original issue's team. For a new issue, the team whose issue keys the repo uses                                           |
 | Project          | /grill suggests an existing project, or none for small work. The user can veto. A new project only for work of several weeks. |
 | Milestone        | If the project has milestones, /grill suggests one                                                                            |
 | Cycle            | Never set or changed                                                                                                          |

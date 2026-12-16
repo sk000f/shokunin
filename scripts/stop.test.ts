@@ -19,7 +19,7 @@ describe('ship-state', (): void => {
   let repo: TestRepo;
 
   beforeEach((): void => {
-    repo = makeRepo({ settings: { linearTeam: 'MG', gates: ['true'] } });
+    repo = makeRepo();
   });
 
   afterEach((): void => {
@@ -77,7 +77,7 @@ describe('Stop hook', (): void => {
   let repo: TestRepo;
 
   beforeEach((): void => {
-    repo = makeRepo({ settings: { linearTeam: 'MG', gates: ['true'] } });
+    repo = makeRepo();
     repo.git('switch', '--quiet', '-c', 'feature');
     repo.git('push', '--quiet', '-u', 'origin', 'feature');
   });

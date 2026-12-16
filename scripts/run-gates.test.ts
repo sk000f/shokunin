@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { readGateRecord, workingTreeId } from './lib/ship-files.ts';
@@ -13,16 +13,18 @@ const runGates = (cwd: string): { status: number | null; output: string } => {
 
 const lines = (count: number): string => 'x\n'.repeat(count);
 
+const gateScript = (repo: TestRepo, command: string): void => {
+  repo.write('package.json', JSON.stringify({ scripts: { 'check:agent': command } }));
+};
+
 describe('run-gates', (): void => {
   let repo: TestRepo;
 
   beforeEach((): void => {
-    repo = makeRepo({
-      settings: { linearTeam: 'MG', gates: ['true', 'touch second-ran'], maxFileLines: 100 },
-    });
-    repo.write('.gitignore', 'second-ran\n');
+    repo = makeRepo();
+    gateScript(repo, 'true');
     repo.git('add', '-A');
-    repo.git('commit', '--quiet', '-m', 'ignore marker');
+    repo.git('commit', '--quiet', '-m', 'gate script');
     repo.git('push', '--quiet');
     repo.git('switch', '--quiet', '-c', 'feature');
   });
@@ -31,7 +33,7 @@ describe('run-gates', (): void => {
     repo.remove();
   });
 
-  test('passes when every gate passes', (): void => {
+  test('passes when the gate passes', (): void => {
     // Act
     const run = runGates(repo.dir);
 
@@ -51,47 +53,33 @@ describe('run-gates', (): void => {
     });
   });
 
-  test('stops at the first gate that fails', (): void => {
-    // Arrange
-    repo.write(
-      '.shokunin.json',
-      JSON.stringify({ linearTeam: 'MG', gates: ['exit 1', 'touch second-ran'] }),
-    );
-
-    // Act
-    const run = runGates(repo.dir);
-
-    // Assert
-    expect([run.status, existsSync(join(repo.dir, 'second-ran'))]).toEqual([1, false]);
-  });
-
   test('records the gate that failed', (): void => {
     // Arrange
-    repo.write('.shokunin.json', JSON.stringify({ linearTeam: 'MG', gates: ['exit 1'] }));
+    gateScript(repo, 'exit 1');
 
     // Act
     runGates(repo.dir);
 
     // Assert
-    expect(readGateRecord(repo.dir)?.failed).toBe('exit 1');
+    expect(readGateRecord(repo.dir)?.failed).toBe('npm run check:agent');
   });
 
   test('fails when the branch pushes a file over the limit', (): void => {
     // Arrange
-    repo.write('big.ts', lines(101));
+    repo.write('big.ts', lines(1001));
 
     // Act
     const run = runGates(repo.dir);
 
     // Assert
-    expect(run.output).toContain('big.ts is new with 101 lines (limit 100)');
+    expect(run.output).toContain('big.ts is new with 1001 lines (limit 1000)');
   });
 
   test('ignores lockfiles and generated files', (): void => {
     // Arrange
-    repo.write('pnpm-lock.yaml', lines(500));
+    repo.write('package-lock.json', lines(1500));
     repo.write('.gitattributes', 'schema.json linguist-generated=true\n');
-    repo.write('schema.json', lines(500));
+    repo.write('schema.json', lines(1500));
 
     // Act
     const run = runGates(repo.dir);
@@ -115,12 +103,12 @@ describe('run-gates', (): void => {
   test('counts the blank lines at the end of a file on the base branch', (): void => {
     // Arrange
     repo.git('switch', '--quiet', 'main');
-    repo.write('big.ts', `${lines(98)}\n\n\n`);
+    repo.write('big.ts', `${lines(998)}\n\n\n`);
     repo.git('add', 'big.ts');
     repo.git('commit', '--quiet', '-m', 'big file');
     repo.git('push', '--quiet');
     repo.git('switch', '--quiet', '-C', 'feature');
-    repo.write('big.ts', `y\n${lines(97)}\n\n\n`);
+    repo.write('big.ts', `y\n${lines(997)}\n\n\n`);
 
     // Act
     const run = runGates(repo.dir);
@@ -129,14 +117,16 @@ describe('run-gates', (): void => {
     expect(run.status).toBe(0);
   });
 
-  test('fails without .shokunin.json', (): void => {
+  test('fails and names the script to add when the repo has no gate script', (): void => {
     // Arrange
-    repo.git('rm', '--quiet', '.shokunin.json');
+    repo.write('package.json', JSON.stringify({ scripts: {} }));
 
     // Act
     const run = runGates(repo.dir);
 
     // Assert
-    expect(run.output).toContain('.shokunin.json');
+    expect(run.output).toContain('check:agent');
+
+    // Annihilate — afterEach removes the temporary repo
   });
 });

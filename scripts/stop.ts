@@ -11,7 +11,7 @@ import type { FinishFacts, GateResult } from './lib/finish-line.ts';
 import { readHookInput, writeJson } from './lib/hook-io.ts';
 import { clearShipState, readGateRecord, readShipState } from './lib/ship-files.ts';
 import type { ShipState } from './lib/ship-files.ts';
-import { loadSettings } from './lib/settings.ts';
+import { baseBranch } from './lib/repo.ts';
 
 const inputSchema = z.object({
   cwd: z.string(),
@@ -64,33 +64,24 @@ function gateResult(root: string): GateResult {
 
 // The branch is pushed when origin has its last commit, or when it has no
 // commits of its own beyond the base branch.
-function isPushed(root: string, branch: string, baseBranch: string): boolean {
+function isPushed(root: string, branch: string, base: string): boolean {
   const head = git(root, 'rev-parse', 'HEAD');
   return (
     git(root, 'rev-parse', `refs/remotes/origin/${branch}`) === head ||
-    git(root, 'merge-base', '--is-ancestor', 'HEAD', `refs/remotes/origin/${baseBranch}`) !== null
+    git(root, 'merge-base', '--is-ancestor', 'HEAD', `refs/remotes/origin/${base}`) !== null
   );
 }
 
 function facts(root: string, state: ShipState): FinishFacts {
   const branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD') ?? 'HEAD';
-  const baseBranch = loadBaseBranch(root);
   return {
     status: state.status,
     branch,
     clean: git(root, 'status', '--porcelain') === '',
-    pushed: isPushed(root, branch, baseBranch),
+    pushed: isPushed(root, branch, baseBranch(root)),
     gates: gateResult(root),
     ...(state.status === 'blocked' ? { pr: null, prError: null } : pullRequest(root)),
   };
-}
-
-function loadBaseBranch(root: string): string {
-  try {
-    return loadSettings(root)?.baseBranch ?? 'main';
-  } catch {
-    return 'main';
-  }
 }
 
 const input = readHookInput(inputSchema);

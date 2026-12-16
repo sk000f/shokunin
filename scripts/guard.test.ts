@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { makeRepo, runHook } from './lib/test-repo.ts';
+import { makeRepo, runHook, SCRIPTS_DIR } from './lib/test-repo.ts';
 import type { TestRepo } from './lib/test-repo.ts';
 
 const bash = (cwd: string, command: string): object => ({
@@ -15,11 +17,16 @@ const decision = (stdout: string): string | undefined =>
     : (JSON.parse(stdout) as { hookSpecificOutput: { permissionDecision: string } })
         .hookSpecificOutput.permissionDecision;
 
-describe('guard hook in a repo with .shokunin.json', (): void => {
+const startShip = (cwd: string): void => {
+  spawnSync('node', [join(SCRIPTS_DIR, 'ship-state.ts'), 'start', 'MG-231'], { cwd });
+};
+
+describe('guard hook while /ship runs', (): void => {
   let repo: TestRepo;
 
   beforeEach((): void => {
-    repo = makeRepo({ settings: { linearTeam: 'MG', gates: ['true'] } });
+    repo = makeRepo();
+    startShip(repo.dir);
   });
 
   afterEach((): void => {
@@ -72,20 +79,9 @@ describe('guard hook in a repo with .shokunin.json', (): void => {
     // Assert
     expect(run.stdout).toContain('never merge');
   });
-
-  test('denies every command when .shokunin.json is broken', (): void => {
-    // Arrange
-    repo.write('.shokunin.json', '{}');
-
-    // Act
-    const run = runHook('guard.ts', bash(repo.dir, 'git status'));
-
-    // Assert
-    expect(decision(run.stdout)).toBe('deny');
-  });
 });
 
-describe('guard hook in a repo without .shokunin.json', (): void => {
+describe('guard hook when no /ship runs', (): void => {
   let repo: TestRepo;
 
   beforeEach((): void => {
@@ -102,5 +98,7 @@ describe('guard hook in a repo without .shokunin.json', (): void => {
 
     // Assert
     expect(run.stdout).toBe('');
+
+    // Annihilate — afterEach removes the temporary repo
   });
 });

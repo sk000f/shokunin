@@ -1,8 +1,8 @@
 # Shokunin design
 
-Status: ready to build. Last updated 2026-12-14.
+Status: ready to build. Last updated 2026-12-16.
 
-Shokunin takes a piece of work from an idea to a pull request. It is three skills and a few agents, packaged as a Claude Code plugin. You install it once, and it works in any repo.
+Shokunin takes a piece of work from an idea to a pull request. It is three skills and a few agents, packaged as a Claude Code plugin. You install it once, and it works in any repo. A repo needs no settings file: shokunin finds what it needs in the repo, in git, and in Linear, as credit-angel does.
 
 The models are capable, so shokunin does not teach them how to work. It defines the steps, the formats, and the rules that the user cares about. The repo's own `AGENTS.md`, ADRs, tests, and hooks do the rest.
 
@@ -116,7 +116,7 @@ Takes one ticket to an open PR. It runs unattended, in auto mode.
 1. It works in its own git worktree, on a new branch off the latest `origin/main` (see Worktrees below). The branch name is the issue's git branch name from Linear, so the Linear GitHub integration links the PR.
 2. It reads the ticket and its `Spec` document.
 3. It builds with TDD. Each Given/When/Then case in the `Spec` becomes a failing test first, then the code that makes it pass. The test level of each case (for example unit, integration, or Playwright) comes from QA in `/plan`.
-4. It runs the repo's gate commands from `.shokunin.json`, for example one `check:agent` command that formats, lints, typechecks, and tests. A script also fails the build if the diff pushes a file over 1,000 lines.
+4. It runs the repo's gate: the `check:agent` script in `package.json`, or else the `check` script. The gate formats, lints, typechecks, and tests. A script also fails the build if the diff pushes a file over 1,000 lines.
 5. It starts the reviewer agents in parallel (see Review below).
 6. It fixes the valid findings itself, records the reason for each finding that it declines, and runs at most one more review pass.
 7. It opens one PR against `main`, with the evidence in the PR body.
@@ -175,7 +175,7 @@ The Stop hook applies only while `/ship` runs, not to other sessions in the repo
 
 ### Guard
 
-A PreToolUse hook blocks these commands in every shokunin session:
+While `/ship` runs in a worktree, a PreToolUse hook blocks these commands. Other sessions are not changed, because some repos, such as credit-angel, push straight to `main`:
 
 - `git commit --no-verify` and any other way to skip the pre-commit hook.
 - `gh pr merge`. Agents never merge.
@@ -184,11 +184,12 @@ A PreToolUse hook blocks these commands in every shokunin session:
 
 ### Worktrees
 
-Each `/ship` runs in its own git worktree, outside the main clone. The user can keep working in the main clone while `/ship` runs, and every `/ship` starts from a clean copy of `origin/main`.
+Each `/ship` runs in its own git worktree. The user can keep working in the main clone while `/ship` runs, and every `/ship` starts from a clean copy of `origin/main`.
 
-- Location: a folder next to the repo, `<repo>-worktrees/<branch>`, for example `~/src/moneyguru-platform-worktrees/mg-231-...`. A repo can set its own folder name, for example `mg-worktrees`.
-- Two hook scripts in the plugin replace Claude Code's default location, `.claude/worktrees/` inside the repo. `WorktreeCreate` creates the worktree and the branch, copies the files that git does not track (such as `.env` files), and runs the repo's setup commands, for example the install and any code generation. It prints the worktree path. `WorktreeRemove` removes it.
-- The user starts a ticket with `claude --worktree <branch> "/ship <ticket>"`.
+- The user starts a ticket with `/shokunin:ship <ticket>`, in the terminal or in a session of the Claude desktop app. No `--worktree` flag.
+- If the session already runs in a linked worktree, for example one that the desktop app made, `/ship` uses it. If not, `/ship` uses the `EnterWorktree` tool. For a resumed run, it enters the worktree that is on the ticket branch. For a new run, it creates one named after the ticket branch, in Claude Code's default folder, `.claude/worktrees/`.
+- `prepare-worktree.ts` then puts the worktree on the ticket branch, copies the `.env` files that git ignores from the main clone, and installs the dependencies from the lockfile. A marker in the worktree's git folder makes the setup run once. Credit-angel's `pull-env-once.sh` uses the same marker idea.
+- More setup, such as code generation, comes from the repo's `AGENTS.md` or `README.md`, which the agent reads.
 - One `/ship` at a time to start with. Parallel runs can share local databases and ports, so they wait until that risk is solved.
 - The worktree stays until its PR is merged, so that `claude --from-pr` can resume in it. Removal is a separate cleanup process, not part of `/ship`.
 
@@ -312,7 +313,7 @@ If the user's merge reviews stop finding problems in a class of low-risk PR, aut
 
 | Linear concept | Rule |
 |---|---|
-| Team | From the repo's settings. |
+| Team | The issue's team. For a new idea, `/grill` matches the issue keys in the repo's branch names and commits against the Linear teams, and asks the user if no single team matches. |
 | Project | `/grill` suggests an existing project, or none for small work. The user can veto. It suggests a new project only for work of several weeks. |
 | Milestone | If the project has milestones, `/grill` suggests one. |
 | Cycle | The factory never sets or changes it. |
@@ -341,17 +342,20 @@ For outside docs, the `researcher` first reads the version that the repo uses, f
 
 Shokunin is generic. Each repo provides the parts that only it knows.
 
-### Settings file
+### No settings file
 
-A small `.shokunin.json` file in the repo root holds the settings that scripts read. Scripts cannot read prose reliably, so these settings are not in `AGENTS.md`.
+A repo needs no settings file. Shokunin finds each fact from the repo itself:
 
-| Setting | Example | Used by |
+| Fact | Where shokunin finds it | Used by |
 |---|---|---|
-| Linear team key | `MG` | `/grill`, `/plan` |
-| Worktree folder name | `mg-worktrees`. The default is `<repo>-worktrees` | `WorktreeCreate` hook |
-| Files to copy into a new worktree | `.env`, `apps/web/.env.local` | `WorktreeCreate` hook |
-| Setup commands, in order | `pnpm install`, then `pnpm --filter @moneyguru/aws prisma:generate` | `WorktreeCreate` hook |
-| Gate commands | `pnpm check:agent`, or lint, typecheck, test, and format separately | `/ship`, Stop hook |
+| Linear team | The ticket's team. For a new idea, the issue keys in branch names and commits | `/grill`, `/plan` |
+| Base branch | `origin/HEAD`, or `main` | `/ship`, guard, Stop hook |
+| Gate | The `check:agent` script in `package.json`, or else `check` | `/ship`, Stop hook |
+| Worktree setup | The ignored `.env` files of the main clone, and an install from the lockfile | `prepare-worktree.ts` |
+| More setup | The repo's `AGENTS.md` or `README.md` | `/ship` |
+| File-size limit | 1,000 lines | Gate runner |
+
+An earlier version had a `.shokunin.json` file. It was removed, because every value in it is already in the repo, in git, or in Linear.
 
 ### A gate command for agents
 
@@ -410,37 +414,24 @@ skills/grill/SKILL.md
 skills/plan/SKILL.md
 skills/ship/SKILL.md
 agents/<name>.md               one file per agent, with its tools and model
-hooks/hooks.json               WorktreeCreate, WorktreeRemove, PreToolUse guard, Stop
-scripts/                       the hook scripts and the gate checks, in TypeScript
-schema/                        the .shokunin.json schema
+hooks/hooks.json               SessionStart dependency install, PreToolUse guard, Stop
+scripts/                       the hook scripts, the gate checks, and the worktree setup, in TypeScript
 ```
 
 The skills are called as `/shokunin:grill`, `/shokunin:plan`, and `/shokunin:ship`. The user installs the plugin from the local folder. The build session must make sure of the exact manifest fields and install command in the current Claude Code docs.
 
 ### Scripts
 
-The scripts are TypeScript, run directly by Node 24 with no build step. They follow the user's TDD rules, with Vitest. They use Zod to check `.shokunin.json`. The guard hook runs before every shell command, so its start-up time is measured. If it is too slow, only the guard is rewritten.
-
-### `.shokunin.json`
-
-| Field | Type | Default |
-|---|---|---|
-| `linearTeam` | string, for example `"MG"` | Required |
-| `baseBranch` | string | `"main"` |
-| `worktreeDir` | string, a folder name next to the repo | `"<repo>-worktrees"` |
-| `copyFiles` | list of paths | Empty |
-| `setupCommands` | list of commands, run in order | Empty |
-| `gates` | list of commands, run in order. One `check:agent` command is best (see below) | Required |
-| `maxFileLines` | number | `1000` |
+The scripts are TypeScript, run directly by Node 24 with no build step. They follow the user's TDD rules, with Vitest. They use Zod to check the hook input and `package.json`. The guard hook runs before every shell command, so its start-up time is measured. If it is too slow, only the guard is rewritten.
 
 ### Build order
 
-1. Scripts and hooks, with tests: settings schema, worktree hooks, guard, file-size check, Stop hook.
+1. Scripts and hooks, with tests: repo facts, worktree setup, guard, file-size check, Stop hook.
 2. `/ship`, built from moneyguru's `mg-ticket` skill and this design. First run on a small real moneyguru ticket that has a hand-written `Spec`.
 3. Permission prompts: during the first runs of `/ship`, use the `fewer-permission-prompts` skill to build an allow list from the sessions, so that `/ship` runs without a prompt.
 4. `/grill`, with the `researcher` and `decision-scribe` agents.
 5. `/plan`, with the three amigos.
-6. Moneyguru's `.shokunin.json`, its `check:agent` script with `knip`, and the lint rules from "Where preferences live".
+6. Moneyguru's `check:agent` script with `knip`, and the lint rules from "Where preferences live".
 
 ### Before the first unattended run
 
@@ -459,7 +450,7 @@ One real moneyguru ticket goes from `/shokunin:grill` to an open PR with green C
 Results from the build, 2026-12-14, on Claude Code 2.1.280:
 
 - Skill frontmatter accepts `hooks`, but the build did not test how long they last. `/ship` uses the marker file: `ship-state.ts start` writes it in the worktree's git folder, and the Stop hook does nothing without it.
-- `claude --worktree` creates its worktree before it loads plugin hooks, so a plugin's `WorktreeCreate` hook never runs for it. The worktree hooks are registered in the user's `~/.claude/settings.json` instead, with the path of the shokunin clone. The scripts stay in the plugin. The hooks are optional: without them, `/ship` runs `prepare-worktree.ts` at its start, which puts Claude Code's default worktree on the ticket branch and runs the setup.
+- `claude --worktree` creates its worktree before it loads plugin hooks, so a plugin's `WorktreeCreate` hook never runs for it. On 2026-12-16 the worktree hooks were removed. `/ship` now enters its own worktree with the `EnterWorktree` tool and runs `prepare-worktree.ts`.
 
 ## Later, if needed
 
