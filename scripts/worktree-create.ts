@@ -4,13 +4,12 @@
 // and the setup commands run. Elsewhere, it does what Claude Code does by
 // default. It prints the worktree path on stdout, and nothing else.
 
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { git, gitOrThrow, mainClone } from './lib/git.ts';
 import { readHookInput } from './lib/hook-io.ts';
 import { loadSettings } from './lib/settings.ts';
+import { prepareWorktree } from './lib/worktree-setup.ts';
 import type { Settings } from './lib/settings.ts';
 
 const inputSchema = z.object({ cwd: z.string(), name: z.string().min(1) });
@@ -60,8 +59,7 @@ function createForShokunin(root: string, branch: string, settings: Settings): st
     );
   }
   try {
-    copyUntracked(root, path, settings.copyFiles);
-    runSetup(path, settings.setupCommands);
+    prepareWorktree(root, path, settings);
   } catch (error) {
     // A half-made worktree would be reused next time without its setup.
     git(root, 'worktree', 'remove', '--force', path);
@@ -71,28 +69,6 @@ function createForShokunin(root: string, branch: string, settings: Settings): st
     throw error;
   }
   return path;
-}
-
-function copyUntracked(root: string, path: string, files: string[]): void {
-  for (const file of files) {
-    const source = join(root, file);
-    if (!existsSync(source)) {
-      process.stderr.write(`shokunin: ${file} does not exist in ${root}, so it was not copied.\n`);
-      continue;
-    }
-    mkdirSync(dirname(join(path, file)), { recursive: true });
-    copyFileSync(source, join(path, file));
-  }
-}
-
-function runSetup(path: string, commands: string[]): void {
-  for (const command of commands) {
-    // The setup output goes to stderr, because stdout must hold only the path.
-    const result = spawnSync('sh', ['-c', command], { cwd: path, stdio: ['ignore', 2, 2] });
-    if (result.status !== 0) {
-      throw new Error(`Setup command failed with exit code ${result.status}: ${command}`);
-    }
-  }
 }
 
 function createDefault(root: string, name: string): string {
