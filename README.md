@@ -2,7 +2,7 @@
 
 Shokunin (職人) is the Japanese word for an artisan: a person who takes pride in how they do their work, and refines their process with each piece.
 
-This repo is a Claude Code plugin that takes a piece of work from an idea to a pull request. It has three skills, a set of agents, and hooks that enforce the rules. You install it once, and it works in each repo that opts in.
+This repo is a Claude Code plugin that takes a piece of work from an idea to a pull request. It has three skills, a set of agents, and hooks that enforce the rules. You install it once, and it works in each repo. A repo needs no settings file: shokunin finds what it needs in the repo, in git, and in Linear.
 
 The full design is in [docs/design.md](docs/design.md).
 
@@ -34,12 +34,7 @@ You start each step. Agents never merge.
 
 ## Install
 
-Shokunin has two parts:
-
-- The plugin. It holds the skills, the agents, the guard, and the Stop hook.
-- The worktree hooks. They go in your user settings, and they run from a clone of this repo. They are optional.
-
-The plugin is enough to run all three skills. Without the worktree hooks, `/shokunin:ship` works in the worktree that Claude Code makes by default, inside the repo at `.claude/worktrees/<name>`. At its start, `/ship` moves that worktree to the ticket branch and runs the repo's setup. The hooks add one thing: the worktree goes next to the repo, so that it stays out of the main clone's folder.
+The plugin holds the skills, the agents, the guard, and the Stop hook.
 
 Claude Code installs a plugin at one of three scopes:
 
@@ -49,7 +44,7 @@ Claude Code installs a plugin at one of three scopes:
 | `project` | Everyone who works in the project | The project's `.claude/settings.json`, committed |
 | `local`   | You, in one project only          | The project's `.claude/settings.local.json`      |
 
-The guard and the Stop hook act only in a repo with `.shokunin.json`, so a user-scope install does not change your other repos.
+The guard and the Stop hook act only in a worktree where `/ship` runs, so a user-scope install does not change your other sessions.
 
 ### Install for yourself
 
@@ -66,38 +61,6 @@ The guard and the Stop hook act only in a repo with `.shokunin.json`, so a user-
    claude plugin marketplace add ~/src/shokunin
    claude plugin install shokunin@shokunin
    ```
-
-4. Optional: add the worktree hooks to your user settings in `~/.claude/settings.json`. Use the absolute path of your clone:
-
-   ```json
-   {
-     "hooks": {
-       "WorktreeCreate": [
-         {
-           "hooks": [
-             {
-               "type": "command",
-               "command": "node /Users/you/src/shokunin/scripts/worktree-create.ts",
-               "timeout": 900
-             }
-           ]
-         }
-       ],
-       "WorktreeRemove": [
-         {
-           "hooks": [
-             {
-               "type": "command",
-               "command": "node /Users/you/src/shokunin/scripts/worktree-remove.ts"
-             }
-           ]
-         }
-       ]
-     }
-   }
-   ```
-
-   The worktree hooks are not in the plugin, because `claude --worktree` creates its worktree before it loads plugin hooks. In a repo without `.shokunin.json`, the hooks do what Claude Code does by default.
 
 ### Install for a team, in one project
 
@@ -122,8 +85,6 @@ Use GitHub as the marketplace, so that the project's settings hold no path from 
    ```
 
 3. When a teammate trusts the project folder, Claude Code asks them to install the marketplace and the plugin.
-4. Optional: a teammate who wants the worktrees next to the repo also does steps 1, 2, and 4 of "Install for yourself".
-5. Add `.shokunin.json` to the project, as "Set up a repo" says.
 
 Do not add a local folder as a marketplace at project scope. Claude Code records its absolute path, which works only on your machine.
 
@@ -138,14 +99,12 @@ claude plugin install shokunin@shokunin --scope local
 
 ### Install on another machine
 
-Do the steps of "Install for yourself" on that machine. You can use GitHub as the marketplace instead of the clone:
+Use GitHub as the marketplace. You do not need a clone:
 
 ```sh
 claude plugin marketplace add sk000f/shokunin
 claude plugin install shokunin@shokunin
 ```
-
-You need the clone and its `pnpm install` only for the worktree hooks.
 
 ### Dependencies of a GitHub install
 
@@ -176,30 +135,19 @@ If you increase `version` in `.claude-plugin/plugin.json`, `claude plugin update
 
 ## Set up a repo
 
-Shokunin acts only in a repo that has a `.shokunin.json` file at its root. Without the file, its hooks do nothing.
+A repo needs no settings file. Shokunin finds each fact that it needs:
 
-```json
-{
-  "$schema": "https://raw.githubusercontent.com/sk000f/shokunin/main/schema/shokunin.schema.json",
-  "linearTeam": "ENG",
-  "worktreeDir": "acme-worktrees",
-  "copyFiles": [".env", "apps/web/.env.local"],
-  "setupCommands": ["pnpm install", "pnpm db:generate"],
-  "gates": ["pnpm check:agent"]
-}
-```
+| Fact                  | Where shokunin finds it                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| The Linear team       | The ticket's team. For a new idea, `/grill` matches the issue keys in the branch names and commits. |
+| The base branch       | The branch that `origin/HEAD` points at, or `main`                                                  |
+| The gate              | The `check:agent` script in `package.json`, or else the `check` script                              |
+| The package manager   | The `packageManager` field in `package.json`, or else the lockfile                                  |
+| The worktree setup    | The `.env` files that git ignores, copied from the main clone, then an install from the lockfile    |
+| More setup, if needed | The repo's `AGENTS.md` or `README.md`, for example a code generation step                           |
+| The file-size limit   | 1,000 lines                                                                                         |
 
-| Field           | Type                                 | Default              | Used for                                                     |
-| --------------- | ------------------------------------ | -------------------- | ------------------------------------------------------------ |
-| `linearTeam`    | string, for example `"ENG"`          | Required             | The Linear team for new issues and tickets                   |
-| `baseBranch`    | string                               | `"main"`             | The branch that PRs target, and that the guard protects      |
-| `worktreeDir`   | one folder name next to the repo     | `"<repo>-worktrees"` | Where `/ship` worktrees go                                   |
-| `copyFiles`     | list of paths inside the repo        | Empty                | Files that git does not track, copied into each new worktree |
-| `setupCommands` | list of shell commands, run in order | Empty                | Install and code generation in each new worktree             |
-| `gates`         | list of shell commands, run in order | Required             | The checks that each `/ship` run must pass                   |
-| `maxFileLines`  | number                               | `1000`               | A diff must not grow a file past this number of lines        |
-
-A typo or a missing field is an error. The guard then blocks every shell command until you fix the file.
+The repo must have a `check:agent` or `check` script. Without one, `/ship` is blocked and asks for it on the ticket.
 
 ### A gate command for agents
 
@@ -209,7 +157,7 @@ One gate command made for agents works best, for example a `check:agent` script.
 2. It runs typecheck and tests only on the packages that the change affects, for example `pnpm turbo run lint typecheck test --filter='...[origin/main]'`.
 3. It reports only new dead code, for example with `knip`.
 
-After the gates, `/ship` also runs a file-size check. If the branch pushes a file past `maxFileLines`, or grows a file that is already past it, the check fails. It skips lockfiles, binary files, and files that `.gitattributes` marks as `linguist-generated` or `-diff`.
+After the gate, `/ship` also runs a file-size check. If the branch pushes a file past 1,000 lines, or grows a file that is already past it, the check fails. It skips lockfiles, binary files, and files that `.gitattributes` marks as `linguist-generated` or `-diff`.
 
 ### Repo skills that shokunin uses if they exist
 
@@ -249,15 +197,15 @@ The skill tells you which tickets are ready, and the command to ship each one.
 
 ### Ship a ticket
 
-Start `/ship` in a new worktree. Use the ticket's git branch name from Linear as the worktree name:
-
 ```sh
-claude --worktree eng-123-reset-password-by-email "/shokunin:ship ENG-123"
+claude "/shokunin:ship ENG-123"
 ```
 
-The worktree goes next to the repo, for example `~/src/acme-worktrees/eng-123-reset-password-by-email`, with the settings example above. You can keep working in the main clone while `/ship` runs. Run one `/ship` at a time, because parallel runs can share local databases and ports.
+You can also start `/shokunin:ship ENG-123` in a new session of the Claude desktop app. You can keep working in the main clone while `/ship` runs. Run one `/ship` at a time, because parallel runs can share local databases and ports.
 
-- If `/ship` is blocked, it posts its question on the Linear ticket. Answer it there. If the `Spec` needs a change, update it. Then run `/shokunin:ship` again in the same worktree.
+`/ship` makes its own worktree. If the session already runs in a worktree, for example one that the desktop app made, `/ship` uses it. If not, it uses the `EnterWorktree` tool, which makes a worktree in `.claude/worktrees/` inside the repo. Then `/ship` puts the worktree on the ticket's git branch name from Linear, copies the ignored `.env` files, and installs the dependencies.
+
+- If `/ship` is blocked, it posts its question on the Linear ticket. Answer it there. If the `Spec` needs a change, update it. Then run `/shokunin:ship ENG-123` again. It finds the worktree of the ticket's branch and continues there.
 - If CI still fails after two fix rounds, `/ship` leaves a note on the PR. To continue later, run `claude --from-pr <number>`, then run `/shokunin:ship` again.
 - The worktree stays until you remove it, so that `claude --from-pr` can find it. Remove it after its PR is merged.
 
@@ -269,15 +217,13 @@ Make sure that your global `CLAUDE.md` does not tell agents to stop and ask duri
 
 ## What the hooks enforce
 
-These hooks act only in a repo with `.shokunin.json`.
-
 ### Guard
 
-A PreToolUse hook reads each shell command before it runs. It blocks:
+While `/ship` runs in a worktree, a PreToolUse hook reads each shell command before it runs. It blocks:
 
 - `git commit --no-verify`, and the other ways to skip the pre-commit hook, for example `git -c core.hooksPath=...` or `HUSKY=0`.
 - `gh pr merge`, and merges through `gh api`.
-- A push to `main` or to the base branch.
+- A push to the base branch.
 - A force push, including `--force-with-lease` and a `+` refspec.
 
 The guard looks inside chained commands, subshells, command substitutions, `bash -c`, and git and gh aliases. If it cannot read a command, for example `eval` or a branch name in a variable, it blocks the command and says why. The guard catches agent mistakes. It is not a sandbox: a script file that the agent writes and then runs can still do these things.
@@ -293,11 +239,9 @@ While `/ship` runs, the Stop hook checks the finish line before the agent stops:
 
 If a check fails, the hook sends the agent back once, with the list of problems. When the finish line is reached, the run ends, and the hook no longer acts in that worktree. A blocked run needs only a clean, pushed branch.
 
-### Worktree hooks
+### Worktree setup
 
-`WorktreeCreate` puts the worktree in `worktreeDir`, next to the repo. It creates the branch off the latest `origin/<baseBranch>`, copies `copyFiles`, and runs `setupCommands`. The new branch does not track the base branch, so a bare `git push` cannot reach it. If the branch already exists on origin, the worktree continues it. `WorktreeRemove` removes the worktree but keeps the branch. Git refuses to remove a worktree that has changes.
-
-Without the hooks, `/ship` runs `scripts/prepare-worktree.ts` at its start, which gives the same result in Claude Code's default folder. It moves the branch only if the branch has no commits of its own. The setup runs once for each worktree, whether the hook or the script does it.
+`/ship` runs `scripts/prepare-worktree.ts` at its start. It puts the worktree on the ticket branch, off the latest `origin/<base branch>`. The new branch does not track the base branch, so a bare `git push` cannot reach it. If the branch already exists on origin, the worktree continues it. The script moves a branch only if the branch has no commits of its own. Then it copies the ignored `.env` files and installs the dependencies, once for each worktree.
 
 ## Develop shokunin
 
@@ -316,8 +260,7 @@ pnpm check
 | `skills/ship/`     | The `/ship` skill, the findings format, and the PR body template  |
 | `agents/`          | One file per agent, with its tools and model                      |
 | `hooks/hooks.json` | The guard, the Stop hook, and the dependency install              |
-| `scripts/`         | The hook scripts and the gate runner                              |
-| `schema/`          | The JSON schema of `.shokunin.json`, made by `pnpm schema`        |
+| `scripts/`         | The hook scripts, the gate runner, and the worktree setup         |
 
 ## License
 

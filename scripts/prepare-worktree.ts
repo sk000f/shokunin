@@ -1,22 +1,20 @@
-// Gets a /ship worktree ready when the WorktreeCreate hook did not make it,
-// for example for a teammate without the hook in their settings. /ship runs
-// it at the start, in the worktree:
+// Gets a /ship worktree ready. /ship enters a Claude Code worktree, then runs
+// this in it:
 //   node prepare-worktree.ts <ticket branch>
-// It puts the worktree on the ticket branch at the latest origin/<baseBranch>,
+// It puts the worktree on the ticket branch at the latest origin/<base branch>,
 // or on the ticket branch from origin when it exists. It moves only a branch
-// with no commits of its own. Then it copies the untracked files and runs the
-// setup commands, unless the hook already did.
+// with no commits of its own. Then it copies the ignored .env files from the
+// main clone and installs the dependencies, once per worktree.
 
 import { git, gitOrThrow, mainClone, repoRoot } from './lib/git.ts';
-import { loadSettings } from './lib/settings.ts';
-import type { Settings } from './lib/settings.ts';
+import { baseBranch } from './lib/repo.ts';
 import { isPrepared, prepareWorktree } from './lib/worktree-setup.ts';
 
 const hasRef = (root: string, ref: string): boolean =>
   git(root, 'show-ref', '--verify', '--quiet', ref) !== null;
 
-function putOnTicketBranch(root: string, branch: string, settings: Settings): void {
-  const base = `origin/${settings.baseBranch}`;
+function putOnTicketBranch(root: string, branch: string): void {
+  const base = `origin/${baseBranch(root)}`;
   const current = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD');
   const ownCommits = Number(gitOrThrow(root, 'rev-list', '--count', `${base}..HEAD`));
   const remoteBranch = hasRef(root, `refs/remotes/origin/${branch}`);
@@ -55,18 +53,14 @@ function main(branch: string | undefined): void {
   }
   if (root === clone) {
     throw new Error(
-      `This is the main clone, not a worktree. Start /ship with \`claude --worktree ${branch}\`.`,
+      'This is the main clone, not a worktree. Enter a worktree first with the EnterWorktree tool.',
     );
-  }
-  const settings = loadSettings(root);
-  if (settings === null) {
-    throw new Error(`No .shokunin.json in ${root}.`);
   }
   gitOrThrow(root, 'check-ref-format', '--branch', branch);
   gitOrThrow(root, 'fetch', '--quiet', 'origin');
-  putOnTicketBranch(root, branch, settings);
+  putOnTicketBranch(root, branch);
   if (!isPrepared(root)) {
-    prepareWorktree(clone, root, settings);
+    prepareWorktree(clone, root);
   }
   process.stdout.write(`The worktree is ready on ${branch}.\n`);
 }

@@ -1,6 +1,7 @@
-// Runs the repo's gate commands in order, then the file-size check, and
-// records the result for the Stop hook. /ship runs the gates only through
-// this script. Usage: node run-gates.ts (in the worktree).
+// Runs the repo's gate script (check:agent, else check, from package.json),
+// then the file-size check, and records the result for the Stop hook. /ship
+// runs the gates only through this script. Usage: node run-gates.ts (in the
+// worktree).
 
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
@@ -8,8 +9,7 @@ import { join } from 'node:path';
 import { git, gitOrThrow, repoRoot, runRaw } from './lib/git.ts';
 import { oversizedFiles } from './lib/file-size.ts';
 import type { FileChange } from './lib/file-size.ts';
-import { loadSettings } from './lib/settings.ts';
-import type { Settings } from './lib/settings.ts';
+import { baseBranch, gateCommand, MAX_FILE_LINES } from './lib/repo.ts';
 import { workingTreeId, writeGateRecord } from './lib/ship-files.ts';
 
 const LOCKFILES = new Set([
@@ -40,8 +40,8 @@ function isGeneratedOrBinary(root: string, path: string, content: string): boole
   );
 }
 
-function changedFiles(root: string, settings: Settings): FileChange[] {
-  const base = gitOrThrow(root, 'merge-base', 'HEAD', `origin/${settings.baseBranch}`);
+function changedFiles(root: string): FileChange[] {
+  const base = gitOrThrow(root, 'merge-base', 'HEAD', `origin/${baseBranch(root)}`);
   const paths = new Set([
     ...splitNul(git(root, 'diff', '--name-only', '--diff-filter=AMR', '-z', base)),
     ...splitNul(git(root, 'ls-files', '--others', '--exclude-standard', '-z')),
@@ -77,20 +77,16 @@ function main(): number {
   if (root === null) {
     throw new Error('run-gates must run inside a git repo.');
   }
-  const settings = loadSettings(root);
-  if (settings === null) {
-    throw new Error(`No .shokunin.json in ${root}, so there are no gates to run.`);
+  const command = gateCommand(root);
+  if (command === null) {
+    throw new Error(
+      `${root} has no gate. Add a "check:agent" or "check" script to its package.json.`,
+    );
   }
-  let failed: string | null = null;
-  for (const command of settings.gates) {
-    if (!runGate(root, command)) {
-      failed = command;
-      break;
-    }
-  }
+  let failed: string | null = runGate(root, command) ? null : command;
   if (failed === null) {
     process.stdout.write(`\n$ ${FILE_SIZE_GATE}\n`);
-    const problems = oversizedFiles(changedFiles(root, settings), settings.maxFileLines);
+    const problems = oversizedFiles(changedFiles(root), MAX_FILE_LINES);
     for (const problem of problems) {
       process.stdout.write(`${problem}\n`);
     }

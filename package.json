@@ -1,6 +1,6 @@
 {
   "name": "shokunin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Claude Code plugin that takes a piece of work from an idea to a pull request.",
   "license": "MIT",
@@ -15,7 +15,6 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "schema": "node scripts/write-schema.ts",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {

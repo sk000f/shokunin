@@ -1,12 +1,12 @@
-// The setup of a new worktree: the files that git does not track, and the
-// repo's setup commands. The WorktreeCreate hook and prepare-worktree.ts both
-// use it, and a marker in the worktree's git folder makes it run only once.
+// The setup of a new /ship worktree: the .env files that git ignores, copied
+// from the main clone, and the dependency install. A marker in the
+// worktree's git folder makes it run only once.
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { gitOrThrow } from './git.ts';
-import type { Settings } from './settings.ts';
+import { git, gitOrThrow } from './git.ts';
+import { installCommand } from './repo.ts';
 
 function markerPath(worktree: string): string {
   const gitDir = gitOrThrow(worktree, 'rev-parse', '--path-format=absolute', '--git-dir');
@@ -17,24 +17,37 @@ export function isPrepared(worktree: string): boolean {
   return existsSync(markerPath(worktree));
 }
 
-export function prepareWorktree(mainClone: string, worktree: string, settings: Settings): void {
-  for (const file of settings.copyFiles) {
-    const source = join(mainClone, file);
-    if (!existsSync(source)) {
-      process.stderr.write(
-        `shokunin: ${file} does not exist in ${mainClone}, so it was not copied.\n`,
-      );
-      continue;
+// The .env files of the main clone that git ignores, such as apps/web/.env.local.
+function ignoredEnvFiles(mainClone: string): string[] {
+  const output = git(
+    mainClone,
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '-z',
+    '--',
+    ':(glob)**/.env',
+    ':(glob)**/.env.*',
+  );
+  return (output ?? '')
+    .split('\0')
+    .filter((path) => path !== '' && !path.split('/').includes('node_modules'));
+}
+
+export function prepareWorktree(mainClone: string, worktree: string): void {
+  for (const file of ignoredEnvFiles(mainClone)) {
+    const target = join(worktree, file);
+    if (!existsSync(target)) {
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(join(mainClone, file), target);
     }
-    mkdirSync(dirname(join(worktree, file)), { recursive: true });
-    copyFileSync(source, join(worktree, file));
   }
-  for (const command of settings.setupCommands) {
-    // The setup output goes to stderr, because the hook's stdout must hold
-    // only the worktree path.
-    const result = spawnSync('sh', ['-c', command], { cwd: worktree, stdio: ['ignore', 2, 2] });
+  const install = installCommand(worktree);
+  if (install !== null) {
+    const result = spawnSync('sh', ['-c', install], { cwd: worktree, stdio: ['ignore', 2, 2] });
     if (result.status !== 0) {
-      throw new Error(`Setup command failed with exit code ${result.status}: ${command}`);
+      throw new Error(`The install failed with exit code ${result.status}: ${install}`);
     }
   }
   const marker = markerPath(worktree);

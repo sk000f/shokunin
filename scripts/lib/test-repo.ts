@@ -17,7 +17,7 @@ export interface TestRepo {
   remove(): void;
 }
 
-export function makeRepo(options: { settings?: object; name?: string } = {}): TestRepo {
+export function makeRepo(options: { name?: string } = {}): TestRepo {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'shokunin-')));
   const origin = join(root, 'origin.git');
   const dir = join(root, options.name ?? 'repo');
@@ -40,9 +40,6 @@ export function makeRepo(options: { settings?: object; name?: string } = {}): Te
     },
     remove: (): void => rmSync(root, { recursive: true, force: true }),
   };
-  if (options.settings !== undefined) {
-    repo.write('.shokunin.json', JSON.stringify(options.settings));
-  }
   repo.write('README.md', 'test\n');
   repo.git('add', '-A');
   repo.git('commit', '--quiet', '-m', 'initial');
