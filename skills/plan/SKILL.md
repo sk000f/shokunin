@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turns an approved Spec into ticket content that /shokunin:ship can build. A researcher collects the facts, then the PM, architect, and QA agents propose, object, and merge. Writes the cases and agent notes to the Spec, or creates one ticket per slice. Use when the user runs /shokunin:plan <issue>.
+description: Turns an approved Spec into ticket content that /shokunin:ship can build. A researcher collects the facts, then the PM, architect, and QA agents propose, object, and merge. Writes the cases and agent notes to the Spec, or creates one ticket per agreed slice. Asks the user before it changes the approved slices. Use when the user runs /shokunin:plan <issue>.
 argument-hint: <Linear issue key with an approved Spec>
 disable-model-invocation: true
 model: opus
@@ -8,7 +8,7 @@ model: opus
 
 # Plan $ARGUMENTS
 
-Turn the approved `Spec` on $ARGUMENTS into ticket content that `/shokunin:ship` can build. The run needs no input, except a one-way-door question (see the end).
+Turn the approved `Spec` on $ARGUMENTS into ticket content that `/shokunin:ship` can build. The run needs no input, except a one-way-door question or a change to the approved slices (see the end).
 
 The ticket format is in `${CLAUDE_SKILL_DIR}/ticket-format.md`. Read it first.
 
@@ -28,9 +28,19 @@ Each round writes its files to the temporary folder. The agents only read, so yo
 2. Objections. Start the three again in parallel. Give each one the paths of the other two proposals. Write their answers to `pm-objections.md`, `architect-objections.md`, and `qa-objections.md`.
 3. Merge. Start `shokunin:pm` with the paths of every file. It resolves the objections and returns the final ticket content. Write it to `final.md`.
 
-## 3. Write to Linear
+## 3. Settle the slices
+
+The `Spec` holds the slices that the user approved with it. If it has no Slices section, the approved split is one slice.
+
+Make sure that every slice in `final.md` follows the slice rules in the ticket format. If a slice is cut by layer, send it back to the merge round with the reason.
+
+If the final slices differ from the approved ones, do not write to Linear yet. Show the user the approved slices, the proposed slices, and the reason for each change. Wait for the answer. Record the answer in the `Decisions` document of $ARGUMENTS, and update the Slices section of its `Spec`. If the user says no, keep the approved slices, and ask the PM to merge again with them.
+
+## 4. Write to Linear
 
 Make sure that the final content gives every case a test level, and that every acceptance criterion has a case.
+
+Create no ticket except one per agreed slice. Work that the amigos put out of scope goes under Out in the Scope section.
 
 If the work is one slice:
 
@@ -49,6 +59,6 @@ If the work needs more than one slice:
 
 ## Decisions during planning
 
-Record a decision that the user makes, or a one-way-door question that the amigos leave open, in the `Decisions` document of $ARGUMENTS, with the `shokunin:decision-scribe` agent, as /grill does.
+Record a decision that the user makes in the `Decisions` document of $ARGUMENTS. Record there also a one-way-door question that the amigos leave open. Use the `shokunin:decision-scribe` agent, as /grill does.
 
 If a one-way-door question comes up, ask the user in this session, with your recommended answer, and wait for the answer. Decide two-way doors yourself, and list them under Assumptions.

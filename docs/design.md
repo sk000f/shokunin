@@ -1,8 +1,8 @@
 # Shokunin design
 
-Status: ready to build. Last updated 2026-12-16.
+Status: ready to build. Last updated 2026-12-17.
 
-Shokunin takes a piece of work from an idea to a pull request. It is three skills and a few agents, packaged as a Claude Code plugin. You install it once, and it works in any repo. A repo needs no settings file: shokunin finds what it needs in the repo, in git, and in Linear, as credit-angel does.
+Shokunin takes a piece of work from an idea to a pull request. It is three skills and a few agents, packaged as a Claude Code plugin. You install it once, and it works in any repo. A repo needs no configuration file: shokunin finds what it needs in the repo, in git, and in Linear, as credit-angel does.
 
 The models are capable, so shokunin does not teach them how to work. It defines the steps, the formats, and the rules that the user cares about. The repo's own `AGENTS.md`, ADRs, tests, and hooks do the rest.
 
@@ -46,7 +46,9 @@ If a decision binds the whole codebase, `/grill` offers an ADR in the repo's `do
 
 ### Spec format
 
-`/grill` writes these sections of the `Spec` (see "Ticket format" for all sections): Outcome, Scope, Design, Decisions, and Assumptions. `/plan` adds Cases, Review focus, and Agent notes.
+`/grill` writes these sections of the `Spec` (see "Ticket format" for all sections): Outcome, Scope, Design, Decisions, Slices, and Assumptions. `/plan` adds Cases, Review focus, and Agent notes.
+
+`/grill` proposes the slices as a question, and the user approves them with the `Spec`. A slice is vertical: when it alone is merged, a person can see a new outcome. One slice is the normal case. The split is the user's decision, because the cut decides what members get first. Before this rule, `/plan` split work by layer after the user left, into a backend ticket, a UI ticket, and a data ticket.
 
 The Design section includes diagrams in Mermaid, which Linear renders:
 
@@ -59,17 +61,19 @@ The Design section includes diagrams in Mermaid, which Linear renders:
 
 ## 2. `/plan`
 
-Turns an approved spec into ticket content that `/ship` can build. The user starts it in a terminal session, and it runs without further input.
+Turns an approved spec into ticket content that `/ship` can build. The user starts it in a terminal session. It runs without further input, except a one-way-door question or a change to the approved slices.
 
 1. The `researcher` agent collects the facts that the spec depends on, with a source for each one.
 2. The three amigos work in rounds. Each round writes files to a temporary folder:
    1. Proposals. The `pm`, `architect`, and `qa` agents work in parallel:
       - `pm`: scope and acceptance criteria.
-      - `architect`: the approach and the split into slices.
+      - `architect`: the approach, and a check of the approved slices against the code.
       - `qa`: the test cases, their test level (for example unit, integration, or Playwright), and the edge cases.
    2. Objections. Each agent reads the other two proposals and writes its objections.
    3. Merge. The `pm` resolves the objections and produces the final ticket content.
 3. The result is written to Linear.
+
+The architect can propose a change to the approved slices. If the final slices differ from the approved ones, `/plan` shows the user both lists and the reasons. It writes nothing to Linear until the user answers. `/plan` creates no ticket except one per agreed slice. Work put out of scope goes under Out in the `Spec`.
 
 Most work is one slice. In that case, `/plan` adds the Cases and Agent notes to the `Spec` document that `/grill` wrote on the original issue. The user runs `/ship` on that issue.
 
@@ -116,7 +120,7 @@ Takes one ticket to an open PR. It runs unattended, in auto mode.
 1. It works in its own git worktree, on a new branch off the latest `origin/main` (see Worktrees below). The branch name is the issue's git branch name from Linear, so the Linear GitHub integration links the PR.
 2. It reads the ticket and its `Spec` document.
 3. It builds with TDD. Each Given/When/Then case in the `Spec` becomes a failing test first, then the code that makes it pass. The test level of each case (for example unit, integration, or Playwright) comes from QA in `/plan`.
-4. It runs the repo's gate: the `check:agent` script in `package.json`, or else the `check` script. The gate formats, lints, typechecks, and tests. A script also fails the build if the diff pushes a file over 1,000 lines.
+4. It runs the repo's gate: the `check:agent` script in `package.json`, or else the `check` script. The gate formats, lints, typechecks, and tests. If the diff pushes a file over 1,000 lines, a script also fails the build.
 5. It starts the reviewer agents in parallel (see Review below).
 6. It fixes the valid findings itself, records the reason for each finding that it declines, and runs at most one more review pass.
 7. It opens one PR against `main`, with the evidence in the PR body.
@@ -126,7 +130,7 @@ It does not change the ticket's status. Linear's Git automations do that: the br
 
 ### Excuses seen
 
-The `/ship` skill keeps a short list of excuses that agents used to skip a step. It starts empty. Most known excuses are already closed by checks: the pre-commit hook runs the tests, the red-gate rule needs proof from `origin/main`, the guard blocks `--no-verify`, a declined finding needs a reason, and the Stop hook checks the finish line. When an agent uses the same new excuse twice, the first fix is a check. If no check can catch it, one line goes into this list. Shokunin does not copy the full excuse tables from Addy Osmani's skills.
+The `/ship` skill keeps a short list of excuses that agents used to skip a step. It starts empty. Checks already close most known excuses. The pre-commit hook runs the tests, and the red-gate rule needs proof from `origin/main`. The guard blocks `--no-verify`, and a declined finding needs a reason. The Stop hook checks the finish line. When an agent uses the same new excuse twice, the first fix is a check. If no check can catch it, one line goes into this list. Shokunin does not copy the full excuse tables from Addy Osmani's skills.
 
 ### When `/ship` is blocked
 
@@ -136,7 +140,7 @@ A run never waits for a human. If `/ship` cannot continue, for example because t
 2. It posts the question on the Linear ticket, with its recommended answer.
 3. It opens no PR, and it ends.
 
-The user answers on the ticket, updates the `Spec` if needed, and runs `/ship` again.
+The user answers on the ticket and runs `/ship` again. If the answer changes the `Spec`, the user updates it first.
 
 ### Red gates
 
@@ -188,7 +192,7 @@ Each `/ship` runs in its own git worktree. The user can keep working in the main
 
 - The user starts a ticket with `/shokunin:ship <ticket>`, in the terminal or in a session of the Claude desktop app. No `--worktree` flag.
 - If the session already runs in a linked worktree, for example one that the desktop app made, `/ship` uses it. If not, `/ship` uses the `EnterWorktree` tool. For a resumed run, it enters the worktree that is on the ticket branch. For a new run, it creates one named after the ticket branch, in Claude Code's default folder, `.claude/worktrees/`.
-- `prepare-worktree.ts` then puts the worktree on the ticket branch, copies the `.env` files that git ignores from the main clone, and installs the dependencies from the lockfile. A marker in the worktree's git folder makes the setup run once. Credit-angel's `pull-env-once.sh` uses the same marker idea.
+- `prepare-worktree.ts` then puts the worktree on the ticket branch. It copies the `.env` files that git ignores from the main clone, and installs the dependencies from the lockfile. A marker in the worktree's git folder makes the setup run once. Credit-angel's `pull-env-once.sh` uses the same marker idea.
 - More setup, such as code generation, comes from the repo's `AGENTS.md` or `README.md`, which the agent reads.
 - One `/ship` at a time to start with. Parallel runs can share local databases and ports, so they wait until that risk is solved.
 - The worktree stays until its PR is merged, so that `claude --from-pr` can resume in it. Removal is a separate cleanup process, not part of `/ship`.
@@ -206,9 +210,9 @@ Each reviewer is an agent with a fresh context. It can read but not edit. It rec
 | Reviewer | When | Checks |
 |---|---|---|
 | `spec` | Always | Every acceptance criterion and every case in the `Spec` is built and has a test. Nothing was built that the ticket did not ask for. |
-| `correctness` | Always | Bugs and risks. It reads the callers of every changed function, not only the changed lines. Risky logic must have one test that fails when the logic breaks. |
+| `correctness` | Always | Bugs and risks. It reads the callers of every changed function, not only the changed lines. If risky logic breaks, one test must fail. |
 | `security` | Always | Security problems, including the repo's rules for personal data and logging |
-| `simplify` | Always | Code to delete or merge, abstractions with one use, thin wrappers, near-copies, a business rule that exists twice, comments, tests for removed behavior, and the user's conventions that lint cannot check |
+| `simplify` | Always | Code to delete or merge: abstractions with one use, thin wrappers, near-copies, and a business rule that exists twice. Also comments, tests for removed behavior, and the user's conventions that lint cannot check |
 | `performance` | If the `Spec` has a review focus for it | Load and speed. It states the load that it assumed. |
 
 The `spec` reviewer returns a table: each acceptance criterion and each case, the code that implements it, the test that covers it, and a status of done, partial, or missing. A partial or missing item is a must-fix finding. The table also goes into the PR body.
@@ -227,8 +231,8 @@ The `simplify` reviewer uses these tests:
 
 All reviewers use one format:
 
-- Numbered findings, in three groups: must fix, should fix, nice to have.
-- Each finding has `file:line` and four parts: what it is, the problem, the fix, and what happens if it is skipped.
+- Numbered findings, in three groups: `Must fix`, `Should fix`, and `Nice to have`.
+- Each finding has `file:line` and four parts: what it is, the problem, the fix, and the risk of no fix.
 - A verdict line, and a "Not checked" line.
 - No concrete case, no finding. The reviewer reads the lines again and makes sure that the problem is real before it reports it.
 - About five findings per reviewer at most. The results of different reviewers are not merged or reranked.
@@ -252,7 +256,7 @@ The main `/ship` agent fixes the findings, because it knows why the code is the 
 ### Pull request
 
 - Title: `type(feature area): outcome (MG-231)`, for example `fix(chat): show the searched amount (MG-231)`.
-- The PR opens ready for review, not as a draft. GitHub tells the user when CI passes or fails.
+- The PR opens ready for review, not as a draft. GitHub tells the user the CI result.
 - The body has no "Generated with Claude Code" line.
 
 The body:
@@ -313,7 +317,7 @@ If the user's merge reviews stop finding problems in a class of low-risk PR, aut
 
 | Linear concept | Rule |
 |---|---|
-| Team | The issue's team. For a new idea, `/grill` matches the issue keys in the repo's branch names and commits against the Linear teams, and asks the user if no single team matches. |
+| Team | The issue's team. For a new idea, `/grill` matches the issue keys in the repo's branch names and commits against the Linear teams. If no single team matches, it asks the user. |
 | Project | `/grill` suggests an existing project, or none for small work. The user can veto. It suggests a new project only for work of several weeks. |
 | Milestone | If the project has milestones, `/grill` suggests one. |
 | Cycle | The factory never sets or changes it. |
@@ -325,7 +329,7 @@ If the user's merge reviews stop finding problems in a class of low-risk PR, aut
 |---|---|---|---|---|
 | `researcher` | `/grill`, `/plan` | Finds what is already decided, then facts in the codebase and in outside docs, with a source for each | Read only, web | Opus |
 | `pm` | `/plan` | Scope and acceptance criteria | Read only | Opus |
-| `architect` | `/plan` | Approach and slices | Read only | Opus |
+| `architect` | `/plan` | Approach, and a check of the slices | Read only | Opus |
 | `qa` | `/plan` | Test cases, test levels, and edge cases | Read only | Opus |
 | `spec`, `correctness`, `security`, `simplify`, `performance` | `/ship` | One concern each (see Review) | Read only | Opus |
 | `decision-scribe` | `/grill`, `/plan` | Writes a decision patch to a `Decisions` document in Linear, exactly as given | Linear documents only | Haiku |
@@ -342,9 +346,9 @@ For outside docs, the `researcher` first reads the version that the repo uses, f
 
 Shokunin is generic. Each repo provides the parts that only it knows.
 
-### No settings file
+### No configuration file
 
-A repo needs no settings file. Shokunin finds each fact from the repo itself:
+A repo needs no configuration file. Shokunin finds each fact from the repo itself:
 
 | Fact | Where shokunin finds it | Used by |
 |---|---|---|
@@ -374,7 +378,7 @@ Moneyguru does not have this script yet. Adding it, and adding `knip`, is moneyg
 | `stack` | Starts the services that the app needs in this worktree, with its own ports and databases. Reports what is running. Stops it. | `/ship` cannot run e2e tests locally. It writes them, and CI runs them. The PR says so. |
 | `context` | Prints the domain docs for one area of the code | The `researcher` reads the docs itself |
 
-Credit-angel's `stack` skill is the model for parallel runs. Each worktree gets a block of ports (the defaults plus an offset), its own databases on the shared Postgres, and a file that records its URLs and process ID. For one `/ship` at a time, a repo needs only what keeps its e2e run apart from the user's own dev stack. Moneyguru already runs its e2e suite on separate ports and a separate database, so its `stack` skill only documents the shared services (moneyguru PR #1111).
+Credit-angel's `stack` skill is the model for parallel runs. Each worktree gets a block of ports, which are the defaults plus an offset. It also gets its own databases on the shared Postgres, and a file that records its URLs and process ID. For one `/ship` at a time, a repo needs only what keeps its e2e run apart from the user's own dev stack. Moneyguru already runs its e2e suite on separate ports and a separate database, so its `stack` skill only documents the shared services (moneyguru PR #1111).
 
 ### Rules and knowledge
 
@@ -428,14 +432,14 @@ The scripts are TypeScript, run directly by Node 24 with no build step. They fol
 
 1. Scripts and hooks, with tests: repo facts, worktree setup, guard, file-size check, Stop hook.
 2. `/ship`, built from moneyguru's `mg-ticket` skill and this design. First run on a small real moneyguru ticket that has a hand-written `Spec`.
-3. Permission prompts: during the first runs of `/ship`, use the `fewer-permission-prompts` skill to build an allow list from the sessions, so that `/ship` runs without a prompt.
+3. Permission prompts: during the first runs of `/ship`, use the `fewer-permission-prompts` skill. It builds an allow list from the sessions, so that `/ship` runs without a prompt.
 4. `/grill`, with the `researcher` and `decision-scribe` agents.
 5. `/plan`, with the three amigos.
 6. Moneyguru's `check:agent` script with `knip`, and the lint rules from "Where preferences live".
 
 ### Before the first unattended run
 
-The user updates the global `CLAUDE.md`. Its rules for live work, such as "Ask before assuming requirements" and "Discuss security implementations with me before writing code", make an unattended `/ship` stop and wait. In shokunin runs, the approved `Spec` and `Decisions` take the place of that discussion.
+The user updates the global `CLAUDE.md`. Some of its rules are for live work, such as "Ask before assuming requirements" and "Discuss security implementations with me before writing code". These rules make an unattended `/ship` stop and wait. In shokunin runs, the approved `Spec` and `Decisions` take the place of that discussion.
 
 ### Definition of done
 
@@ -445,7 +449,7 @@ One real moneyguru ticket goes from `/shokunin:grill` to an open PR with green C
 
 - A hook that a skill declares applies only while that skill runs. If it does not, `/ship` uses a marker file to scope its Stop hook.
 - A Mermaid diagram in a document that the Linear MCP server writes renders as a diagram in Linear.
-- The `+++ Agent notes` … `+++` form makes a collapsed section when the Linear MCP server writes it. (`>>>` is the shortcut in Linear's editor.)
+- When the Linear MCP server writes the `+++ Agent notes` … `+++` form, it makes a collapsed section. (`>>>` is the shortcut in Linear's editor.)
 
 Results from the build, 2026-12-14, on Claude Code 2.1.280:
 
@@ -462,7 +466,7 @@ Results from the build, 2026-12-14, on Claude Code 2.1.280:
 - A custom UI for the squad.
 - Tests for the shokunin skills: a fixture ticket that runs through each skill, with checks on the output. Credit-angel's skill evals are the model.
 - Parallel `/ship` runs, with separate local databases and ports for each worktree, as credit-angel's `stack` skill does.
-- A weekly codebase review, separate from `/ship`, for example as an Antigravity swarm. It measures with tools first (complexity, architecture rules, dead code, duplication, full mutation run), compares with the week before, and proposes at most a few Linear tickets. It also covers:
+- A weekly codebase review, separate from `/ship`, for example as an Antigravity swarm. It measures with tools first: complexity, architecture rules, dead code, duplication, and a full mutation run. It compares with the week before, and proposes at most a few Linear tickets. It also covers:
   - An architecture survey, weighted to the files that change most often (from Matt Pocock's improve-codebase-architecture).
   - A modularity review (from vladikk/modularity). It needs a document in the repo that classifies each area as core, supporting, or generic. Its license (CC BY-NC-SA 4.0, with a clause against AI training) limits reuse of its text, so we use the ideas only.
   - A full maintainability review (from Cursor's thermo-nuclear review).
