@@ -58,6 +58,8 @@ A slice is a vertical slice: a thin path through every layer that the outcome ne
 
 /grill proposes the slices, and the user approves them with the `Spec`. /plan can change them, but only with the user's yes.
 
+Slice 1 is built on the original issue. Each later slice gets its own ticket. The original issue's `Spec` then covers slice 1 only, and its Out list links to the later tickets.
+
 ### Diagrams
 
 The Design section has Mermaid diagrams, which Linear renders:
@@ -71,7 +73,7 @@ The Design section has Mermaid diagrams, which Linear renders:
 
 ## `Decisions` document
 
-A Linear document titled `Decisions`, attached to the issue. A split ticket cites the original issue's `Decisions` document, and has none of its own until a new decision is made on it. The format:
+A Linear document titled `Decisions`, attached to the issue. The ticket of a later slice cites the original issue's `Decisions` document. It has none of its own until a new decision is made on it. The format:
 
 ```markdown
 ## Product decisions

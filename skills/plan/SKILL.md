@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turns an approved Spec into ticket content that /shokunin:ship can build. A researcher collects the facts, then the PM, architect, and QA agents propose, object, and merge. Writes the cases and agent notes to the Spec, or creates one ticket per agreed slice. Asks the user before it changes the approved slices. Use when the user runs /shokunin:plan <issue>.
+description: Turns an approved Spec into ticket content that /shokunin:ship can build. A researcher collects the facts, then the PM, architect, and QA agents propose, object, and merge. Writes slice 1 to the issue's own Spec, and creates one ticket for each later slice. Asks the user before it changes the approved slices. Use when the user runs /shokunin:plan <issue>.
 argument-hint: <Linear issue key with an approved Spec>
 disable-model-invocation: true
 model: opus
@@ -40,22 +40,28 @@ If the final slices differ from the approved ones, do not write to Linear yet. S
 
 Make sure that the final content gives every case a test level, and that every acceptance criterion has a case.
 
-Create no ticket except one per agreed slice. Work that the amigos put out of scope goes under Out in the Scope section.
+Create no ticket except one for each agreed slice after slice 1. Work that the amigos put out of scope goes under Out in the Scope section.
 
-If the work is one slice:
+Slice 1 is always built on $ARGUMENTS itself. Never create a ticket for slice 1.
+
+For slice 1, on $ARGUMENTS:
 
 - Add Cases, Review focus, and Agent notes to the `Spec` document on $ARGUMENTS, with a patch. Keep the sections that /grill wrote.
 - Add the agent notes to the end of the issue's description, in the collapsed section.
-- Tell the user to run `/shokunin:ship $ARGUMENTS` in a new session. It makes its own worktree.
 
-If the work needs more than one slice:
+If there is more than one slice, do these steps too:
 
-- Create one ticket per slice, in the ticket format, with a "related" link to $ARGUMENTS. No sub-issues.
+- Narrow the `Spec` on $ARGUMENTS to slice 1, because /ship builds everything that the `Spec` lists. Move the work of each later slice from In to Out, with a link to that slice's ticket. Remove the Outcome checks and Cases that belong to later slices. Keep the Slices section, which shows the whole feature.
+- Create one ticket for each later slice, in the ticket format, with a "related" link to $ARGUMENTS. No sub-issues.
 - Copy the team, project, milestone, labels, and priority from $ARGUMENTS. Never set a cycle.
-- Give each ticket its own `Spec` document for its slice, with every section filled. Cite the `Decisions` document of $ARGUMENTS in its Decisions section.
-- Where one slice needs another one merged first, add a blocking relation.
-- $ARGUMENTS keeps its `Spec` and `Decisions` for the whole feature, and tracks the work. The user closes it after the last slice is merged.
-- List the new tickets for the user, in the order that they can start, with the `/shokunin:ship <ticket>` command for each ticket that nothing blocks.
+- Give each new ticket its own `Spec` document for its slice, with every section filled. Cite the `Decisions` document of $ARGUMENTS in its Decisions section.
+- Where one slice needs another one merged first, add a blocking relation. $ARGUMENTS is the blocker for a slice that needs slice 1.
+- Put each new ticket's key into the Slices section of the `Spec` on $ARGUMENTS.
+
+Then tell the user what to run, in a new session for each one. /ship makes its own worktree.
+
+- `/shokunin:ship $ARGUMENTS` for slice 1.
+- `/shokunin:ship <ticket>` for each new ticket that nothing blocks. List the blocked tickets in the order that they can start.
 
 ## Decisions during planning
 
