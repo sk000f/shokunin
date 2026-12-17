@@ -19,8 +19,8 @@ The full design is in [docs/design.md](docs/design.md).
 
 You start each step. Agents never merge.
 
-- `/shokunin:grill` turns an idea or a Linear issue into a `Spec` that you approve. It asks you numbered questions about one-way doors only. A one-way door is a decision that is costly to undo. It records each decision in the issue's `Decisions` document while you talk.
-- `/shokunin:plan` turns the approved `Spec` into ticket content. A PM agent, an architect agent, and a QA agent each make a proposal, object to the other two, and merge the result. Work that is too large for one PR becomes one ticket per slice.
+- `/shokunin:grill` turns an idea or a Linear issue into a `Spec` that you approve. It asks you numbered questions about one-way doors only. A one-way door is a decision that is costly to undo. It records each decision in the issue's `Decisions` document while you talk. It also proposes the slices, and you approve them with the `Spec`. A slice is a thin piece of the feature that a person can see after it merges on its own.
+- `/shokunin:plan` turns the approved `Spec` into ticket content. A PM agent, an architect agent, and a QA agent each make a proposal, object to the other two, and merge the result. If you approved more than one slice, each slice becomes a ticket. If the agents want to change the slices, `/shokunin:plan` asks you first.
 - `/shokunin:ship` takes one ticket to an open PR, unattended. It builds with TDD in its own git worktree and runs the repo's gates. Then it runs five fresh-context reviewers, fixes their findings, opens the PR, and waits for CI. If it cannot continue, it asks its question on the Linear ticket and ends.
 
 ## Requirements
@@ -119,7 +119,7 @@ claude plugin marketplace update shokunin
 claude plugin update shokunin@shokunin
 ```
 
-`claude plugin update` installs a new copy only when `version` in `.claude-plugin/plugin.json` increases.
+If `version` in `.claude-plugin/plugin.json` increases, `claude plugin update` installs a new copy. Otherwise it does nothing.
 
 If the marketplace is your clone, the installed plugin is a copy of the clone. When the clone changes, the installed copy does not change.
 
@@ -137,15 +137,15 @@ If you increase `version` in `.claude-plugin/plugin.json`, `claude plugin update
 
 A repo needs no settings file. Shokunin finds each fact that it needs:
 
-| Fact                  | Where shokunin finds it                                                                             |
-| --------------------- | --------------------------------------------------------------------------------------------------- |
-| The Linear team       | The ticket's team. For a new idea, `/grill` matches the issue keys in the branch names and commits. |
-| The base branch       | The branch that `origin/HEAD` points at, or `main`                                                  |
-| The gate              | The `check:agent` script in `package.json`, or else the `check` script                              |
-| The package manager   | The `packageManager` field in `package.json`, or else the lockfile                                  |
-| The worktree setup    | The `.env` files that git ignores, copied from the main clone, then an install from the lockfile    |
-| More setup, if needed | The repo's `AGENTS.md` or `README.md`, for example a code generation step                           |
-| The file-size limit   | 1,000 lines                                                                                         |
+| Fact                | Where shokunin finds it                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| The Linear team     | The ticket's team. For a new idea, `/grill` matches the issue keys in the branch names and commits. |
+| The base branch     | The branch that `origin/HEAD` points at, or `main`                                                  |
+| The gate            | The `check:agent` script in `package.json`, or else the `check` script                              |
+| The package manager | The `packageManager` field in `package.json`, or else the lockfile                                  |
+| The worktree setup  | The `.env` files that git ignores, copied from the main clone, then an install from the lockfile    |
+| Any more setup      | The repo's `AGENTS.md` or `README.md`, for example a code generation step                           |
+| The file-size limit | 1,000 lines                                                                                         |
 
 The repo must have a `check:agent` or `check` script. Without one, `/ship` is blocked and asks for it on the ticket.
 
@@ -241,7 +241,7 @@ If a check fails, the hook sends the agent back once, with the list of problems.
 
 ### Worktree setup
 
-`/ship` runs `scripts/prepare-worktree.ts` at its start. It puts the worktree on the ticket branch, off the latest `origin/<base branch>`. The new branch does not track the base branch, so a bare `git push` cannot reach it. If the branch already exists on origin, the worktree continues it. The script moves a branch only if the branch has no commits of its own. Then it copies the ignored `.env` files and installs the dependencies, once for each worktree.
+`/ship` runs `scripts/prepare-worktree.ts` at its start. It puts the worktree on the ticket branch, off the latest `origin/<base branch>`. The new branch does not track the base branch, so a bare `git push` cannot reach it. If the branch already exists on origin, the worktree continues it. If the branch has no commits of its own, the script moves it. If the branch has commits of its own, the script does not move it. Then it copies the ignored `.env` files and installs the dependencies, once for each worktree.
 
 ## Develop shokunin
 
