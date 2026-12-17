@@ -11,7 +11,7 @@ The full design is in [docs/design.md](docs/design.md).
 ```
 /shokunin:grill <idea or issue>   you + Claude, interactive   -> Spec and Decisions in Linear
    you approve the spec
-/shokunin:plan <issue>            researcher, then PM +       -> ticket content, or one ticket per slice
+/shokunin:plan <issue>            researcher, then PM +       -> ticket content, plus one ticket per later slice
                                   architect + QA
 /shokunin:ship <ticket>           build, review, fix, PR      -> one PR off main
    you merge
@@ -20,7 +20,7 @@ The full design is in [docs/design.md](docs/design.md).
 You start each step. Agents never merge.
 
 - `/shokunin:grill` turns an idea or a Linear issue into a `Spec` that you approve. It asks you numbered questions about one-way doors only. A one-way door is a decision that is costly to undo. It records each decision in the issue's `Decisions` document while you talk. It also proposes the slices, and you approve them with the `Spec`. A slice is a thin piece of the feature that a person can see after it merges on its own.
-- `/shokunin:plan` turns the approved `Spec` into ticket content. A PM agent, an architect agent, and a QA agent each make a proposal, object to the other two, and merge the result. If you approved more than one slice, each slice becomes a ticket. If the agents want to change the slices, `/shokunin:plan` asks you first.
+- `/shokunin:plan` turns the approved `Spec` into ticket content. A PM agent, an architect agent, and a QA agent each make a proposal, object to the other two, and merge the result. Slice 1 stays on your issue. If you approved more slices, each later slice becomes a new ticket. If the agents want to change the slices, `/shokunin:plan` asks you first.
 - `/shokunin:ship` takes one ticket to an open PR, unattended. It builds with TDD in its own git worktree and runs the repo's gates. Then it runs five fresh-context reviewers, fixes their findings, opens the PR, and waits for CI. If it cannot continue, it asks its question on the Linear ticket and ends.
 
 ## Requirements

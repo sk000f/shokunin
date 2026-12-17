@@ -73,19 +73,20 @@ Turns an approved spec into ticket content that `/ship` can build. The user star
    3. Merge. The `pm` resolves the objections and produces the final ticket content.
 3. The result is written to Linear.
 
-The architect can propose a change to the approved slices. If the final slices differ from the approved ones, `/plan` shows the user both lists and the reasons. It writes nothing to Linear until the user answers. `/plan` creates no ticket except one per agreed slice. Work put out of scope goes under Out in the `Spec`.
+The architect can propose a change to the approved slices. If the final slices differ from the approved ones, `/plan` shows the user both lists and the reasons. It writes nothing to Linear until the user answers. `/plan` creates no ticket except one for each agreed slice after slice 1. Work put out of scope goes under Out in the `Spec`.
 
-Most work is one slice. In that case, `/plan` adds the Cases and Agent notes to the `Spec` document that `/grill` wrote on the original issue. The user runs `/ship` on that issue.
+Most work is one slice. Slice 1 is always built on the original issue: `/plan` adds the Cases and Agent notes to the `Spec` document that `/grill` wrote there. The user runs `/ship` on that issue. Before this rule, `/plan` made a new ticket for slice 1 too, and the original issue held no work.
 
 If the work needs more than one slice:
 
-- `/plan` creates one ticket per slice, in the ticket format below. Each ticket has a "related" link to the original issue. No sub-issues.
-- Each ticket gets its own `Spec` document for its slice.
-- The original issue keeps the `Spec` and `Decisions` documents for the whole feature, and it tracks the work. The user closes it after the last slice is merged.
+- `/plan` narrows the original issue's `Spec` to slice 1, because `/ship` builds everything that the `Spec` lists. The work of later slices moves to Out, with a link to each slice's ticket. The Slices section keeps the whole feature.
+- `/plan` creates one ticket for each later slice, in the ticket format below. Each ticket has a "related" link to the original issue. No sub-issues.
+- Each new ticket gets its own `Spec` document for its slice.
+- The original issue keeps the `Decisions` document for the whole feature.
 - Each ticket copies the team, project, milestone, labels, and priority from the original issue.
 - Slices depend on each other as little as possible, because a dependent ticket cannot start until its blocker's PR is merged. Where a dependency exists, the tickets have a blocking relation.
 
-Every ticket and its `Spec` contain everything that `/ship` needs. `/ship` never reads the original issue.
+Every ticket and its `Spec` contain everything that `/ship` needs. `/ship` never reads the original issue of a later slice.
 
 If a one-way-door question comes up, `/plan` asks the user in the same session and waits for the answer.
 
@@ -109,7 +110,7 @@ The format comes from credit-angel.
 | Review focus | Optional. The extra reviewers that `/ship` must run, with the reason, for example "performance: this query runs on every chat message". QA and the Architect set it. |
 | Agent notes | Collapsed: API details, code patterns to follow, traps |
 
-- Decisions: a split ticket cites the original issue's `Decisions` document. It has no `Decisions` document of its own until a new decision is made on it.
+- Decisions: the ticket of a later slice cites the original issue's `Decisions` document. It has no `Decisions` document of its own until a new decision is made on it.
 
 ## 3. `/ship`
 
