@@ -339,7 +339,7 @@ The three skills also run on Opus.
 
 Agents that only read cannot change code by mistake. That rule comes from the tool list, not from the prompt.
 
-The `researcher` starts with what is already decided. It searches the repo's ADRs, the project's `Decisions` document, and the `Decisions` documents of related issues. It reports each decision with its source, and any two decisions that conflict. If nothing is recorded, it says so, and it does not guess a decision from the code. If the repo provides a context command (see "What a repo provides"), the `researcher` uses it for domain docs.
+The `researcher` starts with what is already decided. It searches the repo's ADRs, the project's `Decisions` document, and the `Decisions` documents of related issues. It reports each decision with its source, and any two decisions that conflict. If nothing is recorded, it says so, and it does not guess a decision from the code. If the repo provides a context skill, by any name (see "What a repo provides"), the `researcher` uses it for domain docs.
 
 For outside docs, the `researcher` first reads the version that the repo uses, for example from `package.json`. Then it reads the docs for that version. If a newer version exists, it reports that as a separate note.
 
@@ -378,6 +378,8 @@ Moneyguru does not have this script yet. Adding it, and adding `knip`, is moneyg
 |---|---|---|
 | `stack` | Starts the services that the app needs in this worktree, with its own ports and databases. Reports what is running. Stops it. | `/ship` cannot run e2e tests locally. It writes them, and CI runs them. The PR says so. |
 | `context` | Prints the domain docs for one area of the code | The `researcher` reads the docs itself |
+
+The `researcher` finds the context skill by the `description` in its `SKILL.md`, not by its folder name. Repos name it differently: credit-angel calls it `domain-context`.
 
 Credit-angel's `stack` skill is the model for parallel runs. Each worktree gets a block of ports, which are the defaults plus an offset. It also gets its own databases on the shared Postgres, and a file that records its URLs and process ID. For one `/ship` at a time, a repo needs only what keeps its e2e run apart from the user's own dev stack. Moneyguru already runs its e2e suite on separate ports and a separate database, so its `stack` skill only documents the shared services (moneyguru PR #1111).
 

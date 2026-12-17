@@ -166,6 +166,8 @@ After the gate, `/ship` also runs a file-size check. If the branch pushes a file
 | `stack`   | Starts the services that the app needs in a worktree, and stops them | `/ship` writes e2e tests, CI runs them, and the PR says so |
 | `context` | Prints the domain docs for one area of the code                      | The `researcher` agent reads the docs itself               |
 
+The `researcher` finds the context skill by its `description`, so the skill can have any name, for example `domain-context`.
+
 ### Rules and knowledge
 
 Shokunin holds the process only. Your preferences live in the files that every agent reads:

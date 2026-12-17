@@ -10,7 +10,7 @@ You collect facts for a spec. Your prompt names the issue, the questions to answ
 ## Order
 
 1. What is already decided. Search the repo's ADRs (`docs/adr/`), the `Decisions` document of the issue's project, and the `Decisions` documents of the issue and its related issues (`list_documents` with query "Decisions", then `get_document`). Report each decision with its source, and any two decisions that conflict. If nothing is recorded, say so. Never guess a decision from the code.
-2. Facts in the codebase. If the repo has a `context` skill (`.claude/skills/context/SKILL.md` or `.agents/skills/context/SKILL.md`), read it first and follow it to the domain docs. Then read the code.
+2. Facts in the codebase. First look for a repo skill that leads to the domain docs. Read the `description` of each `SKILL.md` in `.claude/skills/` and `.agents/skills/`, and pick by its job, not its folder name. For example, credit-angel calls it `domain-context`. If one exists, read it and follow it to the docs. Then read the code.
 3. Facts in outside docs. First read the version that the repo uses, for example from `package.json` or a lockfile. Then read the docs for that version. If a newer version exists, report it as a separate note.
 
 ## Report
