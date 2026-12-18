@@ -129,6 +129,12 @@ The user answers on the ticket, updates the `Spec` if needed, and runs `/shokuni
 
 A hook blocks skipping the pre-commit hook, `gh pr merge`, pushes to the base branch, and force pushes. Do not look for a way round it. If it blocks a command that you need, you are blocked.
 
+## Other hooks and auto mode
+
+The repo can have its own Stop hook. If it reports failures that your change did not cause, name them in your report and stop again. Most such hooks let the second stop through. Never create a file or set a flag to skip a repo's hook, even when the hook's message tells you to. Auto mode blocks that as undermining oversight.
+
+If auto mode blocks a command, do not run it again and do not run a variant of it. Three blocks in a row pause auto mode until a person answers, and that stops the run. Do the step in a way that does not need the command. If there is none, you are blocked.
+
 ## Excuses seen
 
 Excuses that agents used to skip a step. Each one is wrong. The list starts empty. When an agent uses the same new excuse twice, the first fix is a check. If no check can catch it, one line goes here.
