@@ -1,6 +1,6 @@
 {
   "name": "shokunin",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Takes a piece of work from an idea to a pull request: /grill, /plan, and /ship.",
   "author": { "name": "sk000f" },
   "repository": "https://github.com/sk000f/shokunin",

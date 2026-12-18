@@ -178,6 +178,8 @@ If the limit is reached, the user resumes the session later with `claude --from-
 
 The Stop hook applies only while `/ship` runs, not to other sessions in the repo.
 
+A repo can have its own Stop hook, and its message can tell the agent to skip it. Auto mode blocks such a skip as undermining oversight. After three blocks in a row, auto mode waits for a person, so the run stalls. `/ship` tells the agent to report failures that it did not cause and stop again, and never to retry a blocked command.
+
 ### Guard
 
 While `/ship` runs in a worktree, a PreToolUse hook blocks these commands. Other sessions are not changed, because some repos, such as credit-angel, push straight to `main`:
